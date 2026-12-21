@@ -1,0 +1,1058 @@
+{
+ "model_a": {
+  "accuracy": 0.495,
+  "accuracy_95": [
+   0.463,
+   0.524
+  ],
+  "macro_f1": 0.4780104948338049,
+  "mae": 0.685,
+  "recall_per_severity": [
+   0.356,
+   0.876,
+   0.544,
+   0.204
+  ],
+  "real_accuracy": 0.7896666666666666,
+  "real_accuracy_95": [
+   0.7749916666666666,
+   0.8053333333333333
+  ],
+  "real_macro_f1": 0.4684525447500737,
+  "real_mae": 0.23433333333333334,
+  "real_recall_per_severity": [
+   0.4090909090909091,
+   0.8653198653198653,
+   0.5423728813559322,
+   0.22535211267605634
+  ],
+  "ms_single": 3113.9389499985555,
+  "size_mb": 750.607139
+ },
+ "model_b": {
+  "accuracy": 0.484,
+  "accuracy_95": [
+   0.454,
+   0.515
+  ],
+  "macro_f1": 0.47590752081065524,
+  "mae": 0.702,
+  "recall_per_severity": [
+   0.368,
+   0.824,
+   0.464,
+   0.28
+  ],
+  "real_accuracy": 0.711,
+  "real_accuracy_95": [
+   0.694,
+   0.726675
+  ],
+  "real_macro_f1": 0.4128414044467374,
+  "real_mae": 0.3443333333333333,
+  "real_recall_per_severity": [
+   0.5,
+   0.7744107744107744,
+   0.4915254237288136,
+   0.29577464788732394
+  ],
+  "ms_single": 3.7582500008284114,
+  "size_mb": 0.748216,
+  "parameters": 186356,
+  "epochs": 29,
+  "train_minutes": 17.146056898333335,
+  "risk_mae": 0.45557216239452364
+ },
+ "ms_xgboost": 5.268999997497303,
+ "size_xgboost": 23.638747,
+ "shares": [
+  0.009,
+  0.78521,
+  0.18141,
+  0.02438
+ ],
+ "baseline": {
+  "accuracy": 0.78521,
+  "macro_f1": 0.21992090566375944,
+  "weighted_f1": 0.6907363773449623,
+  "balanced_accuracy": 0.25,
+  "mae": 0.23917,
+  "recall_per_severity": [
+   0.0,
+   1.0,
+   0.0,
+   0.0
+  ],
+  "confusion": [
+   [
+    0,
+    900,
+    0,
+    0
+   ],
+   [
+    0,
+    78521,
+    0,
+    0
+   ],
+   [
+    0,
+    18141,
+    0,
+    0
+   ],
+   [
+    0,
+    2438,
+    0,
+    0
+   ]
+  ]
+ },
+ "comparison": {
+  "ready_accidents": 100,
+  "small_data": {
+   "Gradient Boosting alone": {
+    "accuracy": 0.526,
+    "accuracy_95": [
+     0.49399499999999996,
+     0.556405
+    ],
+    "macro_f1": 0.5192254441037073,
+    "mae": 0.7058,
+    "recall_per_severity": [
+     0.7879999999999999,
+     0.4,
+     0.45039999999999997,
+     0.46559999999999996
+    ]
+   },
+   "MARBLE, our fine-tuned agents": {
+    "accuracy": 0.5266000000000001,
+    "accuracy_95": [
+     0.49459,
+     0.557
+    ],
+    "macro_f1": 0.516863063246447,
+    "mae": 0.7078,
+    "recall_per_severity": [
+     0.8128,
+     0.37760000000000005,
+     0.45039999999999997,
+     0.46559999999999996
+    ]
+   },
+   "Gradient Boosting alone, same 100": {
+    "accuracy": 0.5680000000000001,
+    "accuracy_95": [
+     0.472,
+     0.668
+    ],
+    "macro_f1": 0.5512537608103912,
+    "mae": 0.6500000000000001,
+    "recall_per_severity": [
+     0.8357142857142856,
+     0.4083333333333333,
+     0.5333333333333333,
+     0.45
+    ]
+   },
+   "MARBLE, ready-made agents, same 100": {
+    "accuracy": 0.466,
+    "accuracy_95": [
+     0.36600000000000005,
+     0.5580499999999999
+    ],
+    "macro_f1": 0.44250249640025074,
+    "mae": 0.79,
+    "recall_per_severity": [
+     0.6357142857142858,
+     0.16666666666666666,
+     0.6416666666666666,
+     0.3916666666666667
+    ]
+   }
+  },
+  "all_data": {
+   "XGBoost alone": {
+    "accuracy": 0.488,
+    "accuracy_95": [
+     0.458,
+     0.517025
+    ],
+    "macro_f1": 0.46897622070314404,
+    "mae": 0.685,
+    "recall_per_severity": [
+     0.312,
+     0.888,
+     0.548,
+     0.204
+    ],
+    "real_accuracy": 0.7963333333333333,
+    "real_accuracy_95": [
+     0.782,
+     0.8113333333333334
+    ],
+    "real_macro_f1": 0.4786813084574236,
+    "real_mae": 0.225,
+    "real_recall_per_severity": [
+     0.3181818181818182,
+     0.8737373737373737,
+     0.5461393596986818,
+     0.22535211267605634
+    ]
+   },
+   "MARBLE, our fine-tuned agents": {
+    "accuracy": 0.495,
+    "accuracy_95": [
+     0.463,
+     0.524
+    ],
+    "macro_f1": 0.4780104948338049,
+    "mae": 0.685,
+    "recall_per_severity": [
+     0.356,
+     0.876,
+     0.544,
+     0.204
+    ],
+    "real_accuracy": 0.7896666666666666,
+    "real_accuracy_95": [
+     0.7749916666666666,
+     0.8053333333333333
+    ],
+    "real_macro_f1": 0.4684525447500737,
+    "real_mae": 0.23433333333333334,
+    "real_recall_per_severity": [
+     0.4090909090909091,
+     0.8653198653198653,
+     0.5423728813559322,
+     0.22535211267605634
+    ]
+   },
+   "CNN-BiLSTM-Attention": {
+    "accuracy": 0.484,
+    "accuracy_95": [
+     0.454,
+     0.515
+    ],
+    "macro_f1": 0.47590752081065524,
+    "mae": 0.702,
+    "recall_per_severity": [
+     0.368,
+     0.824,
+     0.464,
+     0.28
+    ],
+    "real_accuracy": 0.711,
+    "real_accuracy_95": [
+     0.694,
+     0.726675
+    ],
+    "real_macro_f1": 0.4128414044467374,
+    "real_mae": 0.3443333333333333,
+    "real_recall_per_severity": [
+     0.5,
+     0.7744107744107744,
+     0.4915254237288136,
+     0.29577464788732394
+    ]
+   }
+  },
+  "equal_balance": {
+   "XGBoost alone": {
+    "accuracy": 0.636,
+    "accuracy_95": [
+     0.605,
+     0.666
+    ],
+    "macro_f1": 0.6366951374447796,
+    "mae": 0.509,
+    "recall_per_severity": [
+     0.784,
+     0.6,
+     0.616,
+     0.544
+    ],
+    "real_accuracy": 0.584,
+    "real_accuracy_95": [
+     0.5666666666666667,
+     0.6016666666666667
+    ],
+    "real_macro_f1": 0.36820009668484066,
+    "real_mae": 0.5263333333333333,
+    "real_recall_per_severity": [
+     0.7272727272727273,
+     0.5694444444444444,
+     0.647834274952919,
+     0.5492957746478874
+    ]
+   },
+   "MARBLE, our fine-tuned agents": {
+    "accuracy": 0.632,
+    "accuracy_95": [
+     0.6019749999999999,
+     0.661
+    ],
+    "macro_f1": 0.6310987999696032,
+    "mae": 0.522,
+    "recall_per_severity": [
+     0.796,
+     0.58,
+     0.608,
+     0.544
+    ],
+    "real_accuracy": 0.577,
+    "real_accuracy_95": [
+     0.5596583333333334,
+     0.594675
+    ],
+    "real_macro_f1": 0.36583415057205565,
+    "real_mae": 0.533,
+    "real_recall_per_severity": [
+     0.7727272727272727,
+     0.5614478114478114,
+     0.6421845574387948,
+     0.5492957746478874
+    ]
+   },
+   "CNN-BiLSTM-Attention": {
+    "accuracy": 0.562,
+    "accuracy_95": [
+     0.529975,
+     0.591
+    ],
+    "macro_f1": 0.5617415600264734,
+    "mae": 0.671,
+    "recall_per_severity": [
+     0.684,
+     0.428,
+     0.472,
+     0.664
+    ],
+    "real_accuracy": 0.4073333333333333,
+    "real_accuracy_95": [
+     0.388325,
+     0.42533333333333334
+    ],
+    "real_macro_f1": 0.28123043296632755,
+    "real_mae": 0.8306666666666667,
+    "real_recall_per_severity": [
+     0.6818181818181818,
+     0.3648989898989899,
+     0.5555555555555556,
+     0.6338028169014085
+    ]
+   }
+  },
+  "lead_of_a_95": {
+   "test": [
+    -0.015025000000000012,
+    0.039000000000000035
+   ],
+   "real": [
+    0.06433333333333324,
+    0.09433333333333338
+   ]
+  },
+  "agents": {
+   "ready-made": {
+    "environment": 0.25,
+    "infrastructure": 0.11,
+    "spatial": 0.23,
+    "temporal": 0.04
+   },
+   "fine-tuned": {
+    "environment": 0.343,
+    "infrastructure": 0.352,
+    "spatial": 0.293,
+    "temporal": 0.331
+   }
+  },
+  "ready_made_answers": {
+   "environment": [
+    7,
+    6,
+    1,
+    66,
+    20
+   ],
+   "infrastructure": [
+    41,
+    25,
+    1,
+    28,
+    5
+   ],
+   "spatial": [
+    12,
+    10,
+    0,
+    39,
+    39
+   ],
+   "temporal": [
+    88,
+    10,
+    0,
+    1,
+    1
+   ]
+  },
+  "without_one_agent": {
+   "ml": 0.376,
+   "environment": 0.5262,
+   "infrastructure": 0.5238,
+   "spatial": 0.5232,
+   "temporal": 0.525
+  },
+  "decided_by_ml": {
+   "test": 0.553,
+   "real": 0.66
+  },
+  "changed_by_agents": {
+   "test": 0.021,
+   "real": 0.010666666666666666
+  }
+ },
+ "low_data": {
+  "Random Forest": {
+   "accuracy": {
+    "mean": 0.5114,
+    "std": 0.008800000000000007
+   },
+   "macro_f1": {
+    "mean": 0.5071387356556522,
+    "std": 0.008830301366469182
+   },
+   "mae": {
+    "mean": 0.7325999999999999,
+    "std": 0.018271288952890014
+   }
+  },
+  "Gradient Boosting": {
+   "accuracy": {
+    "mean": 0.526,
+    "std": 0.013038404810405309
+   },
+   "macro_f1": {
+    "mean": 0.5192254441037073,
+    "std": 0.01336098090000048
+   },
+   "mae": {
+    "mean": 0.7058,
+    "std": 0.024293208927599483
+   }
+  },
+  "Support Vector Machine": {
+   "accuracy": {
+    "mean": 0.4815999999999999,
+    "std": 0.012142487389328443
+   },
+   "macro_f1": {
+    "mean": 0.47541788434634,
+    "std": 0.01317761305262697
+   },
+   "mae": {
+    "mean": 0.7952000000000001,
+    "std": 0.014985326155943337
+   }
+  },
+  "LSTM": {
+   "accuracy": {
+    "mean": 0.39280000000000004,
+    "std": 0.008657944328765352
+   },
+   "macro_f1": {
+    "mean": 0.3776646344036518,
+    "std": 0.007500028216595291
+   },
+   "mae": {
+    "mean": 0.9254,
+    "std": 0.027528893911670304
+   }
+  }
+ },
+ "agent_limits": {
+  "environment": 0.4116666666666666,
+  "infrastructure": 0.38033333333333336,
+  "spatial": 0.5003333333333333,
+  "temporal": 0.39333333333333337,
+  "all together": 0.609
+ },
+ "full_test": {
+  "xgboost": {
+   "accuracy": 0.80406,
+   "macro_f1": 0.497815148433611,
+   "weighted_f1": 0.8044854157164147,
+   "balanced_accuracy": 0.5102568695481325,
+   "mae": 0.22035,
+   "recall_per_severity": [
+    0.36666666666666664,
+    0.8770137924886336,
+    0.5902100214982636,
+    0.20713699753896636
+   ],
+   "confusion": [
+    [
+     330,
+     513,
+     53,
+     4
+    ],
+    [
+     972,
+     68864,
+     7764,
+     921
+    ],
+    [
+     56,
+     7124,
+     10707,
+     254
+    ],
+    [
+     17,
+     1369,
+     547,
+     505
+    ]
+   ]
+  },
+  "random_forest": {
+   "accuracy": 0.80374,
+   "macro_f1": 0.4039021087699522,
+   "weighted_f1": 0.7843546441114835,
+   "balanced_accuracy": 0.37675461498649354,
+   "mae": 0.21648,
+   "recall_per_severity": [
+    0.12222222222222222,
+    0.9212567338673731,
+    0.4327765834297999,
+    0.030762920426579164
+   ],
+   "confusion": [
+    [
+     110,
+     747,
+     43,
+     0
+    ],
+    [
+     138,
+     72338,
+     6007,
+     38
+    ],
+    [
+     5,
+     10274,
+     7851,
+     11
+    ],
+    [
+     3,
+     1930,
+     430,
+     75
+    ]
+   ]
+  },
+  "model_b": {
+   "accuracy": 0.71015,
+   "macro_f1": 0.41036815385019376,
+   "weighted_f1": 0.7343767639583879,
+   "balanced_accuracy": 0.48267321775209987,
+   "mae": 0.34948,
+   "recall_per_severity": [
+    0.3711111111111111,
+    0.7706218718559367,
+    0.5252191169174797,
+    0.263740771123872
+   ],
+   "confusion": [
+    [
+     334,
+     452,
+     82,
+     32
+    ],
+    [
+     1916,
+     60510,
+     11639,
+     4456
+    ],
+    [
+     140,
+     7264,
+     9528,
+     1209
+    ],
+    [
+     45,
+     1131,
+     619,
+     643
+    ]
+   ]
+  }
+ },
+ "variants": {
+  "both_part": {
+   "accuracy": 0.71127,
+   "macro_f1": 0.4098938363937561,
+   "mae": 0.34201,
+   "balanced_accuracy": 0.47847037100102396,
+   "minutes": 5.567564414999894,
+   "parameters": 186356
+  },
+  "both_equal": {
+   "accuracy": 0.39784,
+   "macro_f1": 0.28470409198584506,
+   "mae": 0.8702,
+   "balanced_accuracy": 0.5603948340881812,
+   "minutes": 4.693197703333256,
+   "parameters": 186356
+  },
+  "mse_part": {
+   "accuracy": 0.54555,
+   "macro_f1": 0.3022770708433383,
+   "mae": 0.46588,
+   "balanced_accuracy": 0.3586150530251537,
+   "minutes": 4.504306035000021,
+   "parameters": 186356
+  },
+  "mse_equal": {
+   "accuracy": 0.31506,
+   "macro_f1": 0.23803313688858002,
+   "mae": 0.76447,
+   "balanced_accuracy": 0.39724505495077733,
+   "minutes": 4.5116170283333,
+   "parameters": 186356
+  },
+  "only_cnn": {
+   "accuracy": 0.70935,
+   "macro_f1": 0.38232270827858583,
+   "mae": 0.33552,
+   "balanced_accuracy": 0.4199348168885909,
+   "minutes": 0.5553999883333745,
+   "parameters": 6916
+  },
+  "only_bilstm": {
+   "accuracy": 0.73022,
+   "macro_f1": 0.3950735966717705,
+   "mae": 0.3069,
+   "balanced_accuracy": 0.42174497790639925,
+   "minutes": 8.979217206666606,
+   "parameters": 166532
+  },
+  "cnn_bilstm": {
+   "accuracy": 0.71401,
+   "macro_f1": 0.4058419344116097,
+   "mae": 0.33226,
+   "balanced_accuracy": 0.4567435528926079,
+   "minutes": 4.596877886666577,
+   "parameters": 168708
+  },
+  "global": {
+   "accuracy": 0.71161,
+   "macro_f1": 0.40306760132687336,
+   "mae": 0.33373,
+   "balanced_accuracy": 0.4517541171898149,
+   "minutes": 4.542888414999955,
+   "parameters": 169349
+  },
+  "top15": {
+   "accuracy": 0.70204,
+   "macro_f1": 0.4046985957493109,
+   "mae": 0.35996,
+   "balanced_accuracy": 0.46177942803056876,
+   "minutes": 3.6354699149999457,
+   "parameters": 186164
+  }
+ },
+ "shap": {
+  "model_a": [
+   [
+    "month",
+    "Month",
+    0.1735
+   ],
+   [
+    "lng",
+    "Longitude",
+    0.1431
+   ],
+   [
+    "lat",
+    "Latitude",
+    0.1173
+   ],
+   [
+    "road",
+    "Road type",
+    0.1093
+   ],
+   [
+    "hour",
+    "Time of day",
+    0.0991
+   ],
+   [
+    "wind_speed",
+    "Wind",
+    0.0746
+   ],
+   [
+    "pressure",
+    "Air pressure",
+    0.0682
+   ],
+   [
+    "temperature",
+    "Temperature",
+    0.0378
+   ],
+   [
+    "day",
+    "Weekday",
+    0.0353
+   ],
+   [
+    "traffic_signal",
+    "Traffic signal",
+    0.0307
+   ],
+   [
+    "humidity",
+    "Humidity",
+    0.0261
+   ],
+   [
+    "crossing",
+    "Crossing",
+    0.0174
+   ],
+   [
+    "weather",
+    "Weather type",
+    0.015
+   ],
+   [
+    "visibility",
+    "Visibility",
+    0.01
+   ],
+   [
+    "junction",
+    "Junction",
+    0.0096
+   ],
+   [
+    "precipitation",
+    "Rain or snow amount",
+    0.0067
+   ],
+   [
+    "weekend",
+    "Weekend",
+    0.0064
+   ],
+   [
+    "stop",
+    "Stop sign",
+    0.0058
+   ],
+   [
+    "night",
+    "Darkness",
+    0.0057
+   ],
+   [
+    "station",
+    "Station",
+    0.0038
+   ],
+   [
+    "amenity",
+    "Shops or amenities",
+    0.0022
+   ],
+   [
+    "railway",
+    "Railway",
+    0.0012
+   ],
+   [
+    "give_way",
+    "Give way sign",
+    0.0005
+   ],
+   [
+    "no_exit",
+    "No exit",
+    0.0003
+   ],
+   [
+    "traffic_calming",
+    "Traffic calming",
+    0.0003
+   ],
+   [
+    "bump",
+    "Speed bump",
+    0.0001
+   ],
+   [
+    "roundabout",
+    "Roundabout",
+    0.0
+   ]
+  ],
+  "model_b": [
+   [
+    "month",
+    "Month",
+    0.1482
+   ],
+   [
+    "lng",
+    "Longitude",
+    0.1419
+   ],
+   [
+    "lat",
+    "Latitude",
+    0.1309
+   ],
+   [
+    "pressure",
+    "Air pressure",
+    0.1147
+   ],
+   [
+    "road",
+    "Road type",
+    0.0889
+   ],
+   [
+    "hour",
+    "Time of day",
+    0.0797
+   ],
+   [
+    "weekend",
+    "Weekend",
+    0.0504
+   ],
+   [
+    "weather",
+    "Weather type",
+    0.0473
+   ],
+   [
+    "traffic_signal",
+    "Traffic signal",
+    0.041
+   ],
+   [
+    "wind_speed",
+    "Wind",
+    0.0283
+   ],
+   [
+    "junction",
+    "Junction",
+    0.0165
+   ],
+   [
+    "temperature",
+    "Temperature",
+    0.0163
+   ],
+   [
+    "visibility",
+    "Visibility",
+    0.0137
+   ],
+   [
+    "day",
+    "Weekday",
+    0.0127
+   ],
+   [
+    "precipitation",
+    "Rain or snow amount",
+    0.0116
+   ],
+   [
+    "crossing",
+    "Crossing",
+    0.0115
+   ],
+   [
+    "humidity",
+    "Humidity",
+    0.011
+   ],
+   [
+    "stop",
+    "Stop sign",
+    0.0105
+   ],
+   [
+    "night",
+    "Darkness",
+    0.01
+   ],
+   [
+    "station",
+    "Station",
+    0.0049
+   ],
+   [
+    "amenity",
+    "Shops or amenities",
+    0.0048
+   ],
+   [
+    "railway",
+    "Railway",
+    0.0037
+   ],
+   [
+    "give_way",
+    "Give way sign",
+    0.0012
+   ],
+   [
+    "traffic_calming",
+    "Traffic calming",
+    0.0003
+   ],
+   [
+    "bump",
+    "Speed bump",
+    0.0001
+   ],
+   [
+    "no_exit",
+    "No exit",
+    0.0
+   ],
+   [
+    "roundabout",
+    "Roundabout",
+    0.0
+   ]
+  ]
+ },
+ "summary": "Model A is ahead, but its lead comes from the decision trees, not from the language models that make its paper special. Alone, the trees are right 79.6% of the time in real traffic, and with the language models 79.0%. Always answering \"severity 2\" would also be right 79.2% of the time there, but it never finds a rare accident: its macro F1 is 0.221, against 0.468 for Model A. Model B stays close on the balanced test, falls behind in real traffic, and answers about 800 times faster. Neither comes near the numbers in the papers.",
+ "claims": [
+  [
+   "Model A: accuracy on US data",
+   "89.8%",
+   "49.5% on the balanced test, 63.2% when trained with equal shares"
+  ],
+  [
+   "Gradient boosting with 500 accidents per severity (a baseline in Paper A)",
+   "44.7%",
+   "52.6%"
+  ],
+  [
+   "LSTM with 500 accidents per severity (a baseline in Paper A)",
+   "47.3%",
+   "39.3%"
+  ],
+  [
+   "Model A without the environment agent, same small training set",
+   "falls to 22.5%",
+   "stays at 52.6%"
+  ],
+  [
+   "Model B: mean absolute error on US data",
+   "0.268",
+   "0.349 for the severity, 0.456 for the risk value (all 100,000 test accidents)"
+  ],
+  [
+   "Always answering severity 2: mean absolute error",
+   "not reported",
+   "0.239"
+  ],
+  [
+   "Model B with only the 15 strongest inputs, change in F1",
+   "0.8476 to 0.8427 (UK data)",
+   "0.410 to 0.405 (macro F1)"
+  ]
+ ],
+ "claims_note": "We only use facts that are known when the accident happens. With all of them and 7,000 accidents per severity, decision trees reach 61% on the balanced test, so 89.8% looks out of reach with this data. The table of US inputs in Paper B has 16 columns, such as the number of injuries, that are not in US Accidents. Their names match the collision records of Seattle.",
+ "differences": [
+  [
+   "Idea",
+   "Five voters, joined by fixed rules",
+   "One network that learns everything itself"
+  ],
+  [
+   "What it reads",
+   "Numbers for the trees, short sentences for the language models",
+   "37 numbers, one after another"
+  ],
+  [
+   "Rare severities",
+   "Larger weights in training, and 1.2 more in the vote",
+   "New examples made with SMOTE"
+  ],
+  [
+   "Explanation",
+   "Shows what each voter chose",
+   "Needs a separate tool, SHAP"
+  ],
+  [
+   "Weak point",
+   "Slow, and the language models add almost nothing here",
+   "More mistakes on the common severity 2"
+  ]
+ ],
+ "baseline_real": {
+  "accuracy": 0.792,
+  "macro_f1": 0.22098214285714285,
+  "weighted_f1": 0.7000714285714286,
+  "balanced_accuracy": 0.25,
+  "mae": 0.23166666666666666,
+  "recall_per_severity": [
+   0.0,
+   1.0,
+   0.0,
+   0.0
+  ],
+  "confusion": [
+   [
+    0,
+    22,
+    0,
+    0
+   ],
+   [
+    0,
+    2376,
+    0,
+    0
+   ],
+   [
+    0,
+    531,
+    0,
+    0
+   ],
+   [
+    0,
+    71,
+    0,
+    0
+   ]
+  ]
+ }
+}
