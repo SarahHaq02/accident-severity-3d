@@ -1,0 +1,14 @@
+numpy
+pandas
+pyarrow
+scikit-learn
+xgboost
+torch
+safetensors
+gradio
+huggingface-hub
+transformers>=5,<6
+peft
+shap
+jinja2>=3.1.6
+bitsandbytes    # only for the test of the 1.7B model on a graphics card

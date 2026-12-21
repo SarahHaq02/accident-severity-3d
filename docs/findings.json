@@ -1,0 +1,20 @@
+{
+ "summary": "Model A is ahead, but its lead comes from the decision trees, not from the language models that make its paper special. Alone, the trees are right {c[all_data][XGBoost alone][real_accuracy]:.1%} of the time in real traffic, and with the language models {a[real_accuracy]:.1%}. Always answering \"severity 2\" would also be right {base_real[accuracy]:.1%} of the time there, but it never finds a rare accident: its macro F1 is {base_real[macro_f1]:.3f}, against {a[real_macro_f1]:.3f} for Model A. Model B stays close on the balanced test, falls behind in real traffic, and answers about {speed:.0f} times faster. Neither comes near the numbers in the papers.",
+ "claims": [
+  ["Model A: accuracy on US data", "89.8%", "{a[accuracy]:.1%} on the balanced test, {eq[MARBLE, our fine-tuned agents][accuracy]:.1%} when trained with equal shares"],
+  ["Gradient boosting with 500 accidents per severity (a baseline in Paper A)", "44.7%", "{low[Gradient Boosting][accuracy][mean]:.1%}"],
+  ["LSTM with 500 accidents per severity (a baseline in Paper A)", "47.3%", "{low[LSTM][accuracy][mean]:.1%}"],
+  ["Model A without the environment agent, same small training set", "falls to 22.5%", "stays at {c[without_one_agent][environment]:.1%}"],
+  ["Model B: mean absolute error on US data", "0.268", "{full_b[mae]:.3f} for the severity, {b[risk_mae]:.3f} for the risk value (all 100,000 test accidents)"],
+  ["Always answering severity 2: mean absolute error", "not reported", "{baseline[mae]:.3f}"],
+  ["Model B with only the 15 strongest inputs, change in F1", "0.8476 to 0.8427 (UK data)", "{v[both_part][macro_f1]:.3f} to {v[top15][macro_f1]:.3f} (macro F1)"]
+ ],
+ "claims_note": "We only use facts that are known when the accident happens. With all of them and 7,000 accidents per severity, decision trees reach {limits[all together]:.0%} on the balanced test, so 89.8% looks out of reach with this data. The table of US inputs in Paper B has 16 columns, such as the number of injuries, that are not in US Accidents. Their names match the collision records of Seattle.",
+ "differences": [
+  ["Idea", "Five voters, joined by fixed rules", "One network that learns everything itself"],
+  ["What it reads", "Numbers for the trees, short sentences for the language models", "37 numbers, one after another"],
+  ["Rare severities", "Larger weights in training, and 1.2 more in the vote", "New examples made with SMOTE"],
+  ["Explanation", "Shows what each voter chose", "Needs a separate tool, SHAP"],
+  ["Weak point", "Slow, and the language models add almost nothing here", "More mistakes on the common severity 2"]
+ ]
+}

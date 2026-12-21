@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Road Accident Severity in 3D</title>
+  <meta name="description" content="Two machine learning models predict road accident severity, compared live on a 3D map.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='7' width='5' height='8' fill='%23338ced'/%3E%3Crect x='9' y='2' width='5' height='13' fill='%23e24d8b'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": {
+        "three": "./vendor/three/three.module.min.js",
+        "three/addons/": "./vendor/three/addons/"
+    } }
+  </script>
+</head>
+<body>
+  <main class="stage">
+    <div id="scene" aria-label="3D map of the United States. Click a place to choose where the accident happens."></div>
+
+    <section id="intro" class="intro">
+      <h1>How serious would this accident be?</h1>
+      <p>Every light on this map stands for real accidents: 7 million of them, from 2016 to 2023. Choose a place and watch two AI models judge the next one.</p>
+      <button id="begin" type="button" disabled>Loading the map…</button>
+      <p id="intro-note" role="status"></p>
+    </section>
+
+    <button id="sound" type="button" class="sound" aria-label="Sound" aria-pressed="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4Z"/><path class="waves" d="M15 9a4 4 0 0 1 0 6M17.5 6.5a8 8 0 0 1 0 11"/><path class="cross" d="m15.5 9.5 5 5M20.5 9.5l-5 5"/></svg>
+    </button>
+
+    <form id="panel" class="panel">
+      <div class="sign">
+        <strong id="place-name"></strong>
+        <span id="place-coords"></span>
+      </div>
+      <p class="move muted">Click the map to move. <button id="whole" type="button" class="link">See the whole map</button></p>
+
+      <fieldset>
+        <legend>Weather</legend>
+        <div id="weather" class="chips tiles"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Road type</legend>
+        <div id="road" class="chips three"></div>
+      </fieldset>
+
+      <div class="row">
+        <label>Month <select id="month"></select></label>
+        <label>Day <select id="weekday"></select></label>
+      </div>
+      <label class="time">Time <output id="hour-text"></output>
+        <input id="hour" type="range" min="0" max="23.5" step="0.5" value="19">
+      </label>
+
+      <details>
+        <summary>What is nearby</summary>
+        <p class="about">Both models use these. The road and the crash change too.</p>
+        <div id="flags" class="checks"></div>
+      </details>
+      <details>
+        <summary>Exact weather values</summary>
+        <p class="about">Filled in from the weather you choose. Change a value to test it.</p>
+        <div id="numbers" class="numbers"></div>
+      </details>
+
+      <button id="go" type="submit">Predict severity</button>
+      <button id="random" type="button" class="quiet">Random accident</button>
+      <p id="status" role="status" aria-live="polite"></p>
+    </form>
+
+    <p id="story" class="story" hidden></p>
+    <section id="answers" class="answers" hidden aria-label="Live predictions"></section>
+
+    <div class="key" aria-label="Map key">
+      <div><span class="label">Pillar colour: predicted severity. Height: average severity.</span><span id="severity-key" class="swatches"></span></div>
+      <div><span class="label">Past accidents</span>
+        <span class="muted">Taller: more accidents. Lighter: higher average severity.</span></div>
+    </div>
+    <div id="tip" class="tip" hidden></div>
+  </main>
+
+  <section class="findings">
+    <h2>What the comparison shows</h2>
+    <p id="summary" class="lead"></p>
+
+    <div class="two">
+      <div>
+        <h3>Share of accidents caught at each severity</h3>
+        <p class="muted">250 test accidents of each severity. Neither model saw them in training.</p>
+        <div class="legend"><span><i class="dot a"></i>Model A</span><span><i class="dot b"></i>Model B</span></div>
+        <div id="recall"></div>
+      </div>
+      <div>
+        <h3>Same test data, same measures</h3>
+        <p class="muted">Balanced test: 1,000 accidents, 250 of each severity, where a guess is right 25% of the time. Real traffic: 3,000 random accidents, most of them severity 2.</p>
+        <div class="scroll"><table id="metrics"></table></div>
+      </div>
+    </div>
+
+    <h3>What the papers claim and what we measured</h3>
+    <div class="scroll"><table id="claims"></table></div>
+    <p id="claims-note" class="muted"></p>
+
+    <h3>What each model looks at</h3>
+    <p class="muted">SHAP: share of all the influence on the answer. For Model A this is its strongest voter, the decision trees.</p>
+    <div class="legend"><span><i class="dot a"></i>Model A</span><span><i class="dot b"></i>Model B</span></div>
+    <div id="shap" class="shap"></div>
+
+    <h3>How the two approaches differ</h3>
+    <div class="scroll"><table id="differences"></table></div>
+
+    <footer>
+      <p>For study only. Do not use these predictions for real safety decisions. The crash is an example that follows the chosen conditions, not part of the answer. The drawings of the two models are simplified. Severity in this data means the effect on traffic, not injuries.</p>
+      <p>3D models: Open Robotics (CC0). Skies and ground: Poly Haven (CC0). Sound recordings: OpenGameArt contributors (CC0); the siren, tyre and model sounds are generated. Data: US Accidents (2016 to 2023), Moosavi et al., CC BY-NC-SA 4.0. State borders: us-atlas, from the US Census Bureau. Typeface: Overpass. Language models: SmolLM2 by Hugging Face (Apache 2.0). Built with Three.js, Gradio, XGBoost, PyTorch and Transformers.</p>
+    </footer>
+  </section>
+
+  <noscript>This page needs JavaScript to draw the 3D map.</noscript>
+  <script type="module" src="js/main.js" onerror="document.getElementById('begin').hidden = true; document.getElementById('intro-note').textContent = 'The map could not load. Refresh the page to try again.'"></script>
+</body>
+</html>

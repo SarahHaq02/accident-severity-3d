@@ -1,0 +1,276 @@
+{
+ "model_a": [
+  [
+   "month",
+   "Month",
+   0.1735
+  ],
+  [
+   "lng",
+   "Longitude",
+   0.1431
+  ],
+  [
+   "lat",
+   "Latitude",
+   0.1173
+  ],
+  [
+   "road",
+   "Road type",
+   0.1093
+  ],
+  [
+   "hour",
+   "Time of day",
+   0.0991
+  ],
+  [
+   "wind_speed",
+   "Wind",
+   0.0746
+  ],
+  [
+   "pressure",
+   "Air pressure",
+   0.0682
+  ],
+  [
+   "temperature",
+   "Temperature",
+   0.0378
+  ],
+  [
+   "day",
+   "Weekday",
+   0.0353
+  ],
+  [
+   "traffic_signal",
+   "Traffic signal",
+   0.0307
+  ],
+  [
+   "humidity",
+   "Humidity",
+   0.0261
+  ],
+  [
+   "crossing",
+   "Crossing",
+   0.0174
+  ],
+  [
+   "weather",
+   "Weather type",
+   0.015
+  ],
+  [
+   "visibility",
+   "Visibility",
+   0.01
+  ],
+  [
+   "junction",
+   "Junction",
+   0.0096
+  ],
+  [
+   "precipitation",
+   "Rain or snow amount",
+   0.0067
+  ],
+  [
+   "weekend",
+   "Weekend",
+   0.0064
+  ],
+  [
+   "stop",
+   "Stop sign",
+   0.0058
+  ],
+  [
+   "night",
+   "Darkness",
+   0.0057
+  ],
+  [
+   "station",
+   "Station",
+   0.0038
+  ],
+  [
+   "amenity",
+   "Shops or amenities",
+   0.0022
+  ],
+  [
+   "railway",
+   "Railway",
+   0.0012
+  ],
+  [
+   "give_way",
+   "Give way sign",
+   0.0005
+  ],
+  [
+   "no_exit",
+   "No exit",
+   0.0003
+  ],
+  [
+   "traffic_calming",
+   "Traffic calming",
+   0.0003
+  ],
+  [
+   "bump",
+   "Speed bump",
+   0.0001
+  ],
+  [
+   "roundabout",
+   "Roundabout",
+   0.0
+  ]
+ ],
+ "model_b": [
+  [
+   "month",
+   "Month",
+   0.1482
+  ],
+  [
+   "lng",
+   "Longitude",
+   0.1419
+  ],
+  [
+   "lat",
+   "Latitude",
+   0.1309
+  ],
+  [
+   "pressure",
+   "Air pressure",
+   0.1147
+  ],
+  [
+   "road",
+   "Road type",
+   0.0889
+  ],
+  [
+   "hour",
+   "Time of day",
+   0.0797
+  ],
+  [
+   "weekend",
+   "Weekend",
+   0.0504
+  ],
+  [
+   "weather",
+   "Weather type",
+   0.0473
+  ],
+  [
+   "traffic_signal",
+   "Traffic signal",
+   0.041
+  ],
+  [
+   "wind_speed",
+   "Wind",
+   0.0283
+  ],
+  [
+   "junction",
+   "Junction",
+   0.0165
+  ],
+  [
+   "temperature",
+   "Temperature",
+   0.0163
+  ],
+  [
+   "visibility",
+   "Visibility",
+   0.0137
+  ],
+  [
+   "day",
+   "Weekday",
+   0.0127
+  ],
+  [
+   "precipitation",
+   "Rain or snow amount",
+   0.0116
+  ],
+  [
+   "crossing",
+   "Crossing",
+   0.0115
+  ],
+  [
+   "humidity",
+   "Humidity",
+   0.011
+  ],
+  [
+   "stop",
+   "Stop sign",
+   0.0105
+  ],
+  [
+   "night",
+   "Darkness",
+   0.01
+  ],
+  [
+   "station",
+   "Station",
+   0.0049
+  ],
+  [
+   "amenity",
+   "Shops or amenities",
+   0.0048
+  ],
+  [
+   "railway",
+   "Railway",
+   0.0037
+  ],
+  [
+   "give_way",
+   "Give way sign",
+   0.0012
+  ],
+  [
+   "traffic_calming",
+   "Traffic calming",
+   0.0003
+  ],
+  [
+   "bump",
+   "Speed bump",
+   0.0001
+  ],
+  [
+   "no_exit",
+   "No exit",
+   0.0
+  ],
+  [
+   "roundabout",
+   "Roundabout",
+   0.0
+  ]
+ ]
+}

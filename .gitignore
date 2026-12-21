@@ -1,0 +1,10 @@
+.venv/
+.venv-gpu/
+__pycache__/
+/data/
+/models/
+results/*.log
+backup/
+.env
+docs/viva_notes.md
+space/models/slm_agents/README.md

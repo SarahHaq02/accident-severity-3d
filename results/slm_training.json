@@ -1,0 +1,24 @@
+{
+ "base": "HuggingFaceTB/SmolLM2-360M-Instruct",
+ "accidents": 2000,
+ "examples": 8000,
+ "rounds": [
+  {
+   "train_loss": 1.383560217857361,
+   "val_loss": 1.356400728225708,
+   "val_accuracy": 0.33645833333333336
+  },
+  {
+   "train_loss": 1.3487394104003907,
+   "val_loss": 1.3183081150054932,
+   "val_accuracy": 0.35
+  },
+  {
+   "train_loss": 1.3245434854030609,
+   "val_loss": 1.3101089000701904,
+   "val_accuracy": 0.35520833333333335
+  }
+ ],
+ "train_seconds": 4660.9733485,
+ "trained_parameters": 819200
+}
