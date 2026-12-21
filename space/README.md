@@ -13,6 +13,8 @@ license: cc-by-nc-sa-4.0
 
 # Road accident severity: two models, one input
 
+3D website: https://sarahhaq02.github.io/accident-severity-3d/ | Code: https://github.com/SarahHaq02/accident-severity-3d
+
 Send one situation (place, weather, time, road) and get the severity (1 to 4) predicted by both models.
 
 ```python

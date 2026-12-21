@@ -136,7 +136,7 @@ page = gr.Interface(
      gr.Number(0, label="Precipitation (in)")],
     gr.JSON(label="Both models"),
     title="Road Accident Severity: two models compared",
-    description="Model A is MARBLE: gradient boosting and four language model agents that vote. Model B is a CNN-BiLSTM-Attention network. Trained on US Accidents (2016-2023). For study only, not for real safety decisions.",
+    description="### [Open the 3D website](https://sarahhaq02.github.io/accident-severity-3d/)\n\nThis page is the plain form behind it. Model A is MARBLE: gradient boosting and four language model agents that vote. Model B is a CNN-BiLSTM-Attention network. Trained on US Accidents (2016-2023). For study only, not for real safety decisions.",
     api_name="predict",
 )
 
