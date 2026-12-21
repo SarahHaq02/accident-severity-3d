@@ -6,7 +6,7 @@ By Sarah Haq (24108183) and Armeen Asif (24108152).
 
 | | |
 |---|---|
-| Website | https://sarahhaq02.github.io/accident-severity-3d/ |
+| Website | https://huggingface.co/spaces/GojoSatoru135/accident-severity-3d (the same site on GitHub Pages: https://sarahhaq02.github.io/accident-severity-3d/) |
 | API (Hugging Face Space) | https://huggingface.co/spaces/GojoSatoru135/accident-severity |
 | Trained models | https://huggingface.co/GojoSatoru135/accident-severity-models |
 | Report, slides, video | [`docs/report/report.pdf`](docs/report/report.pdf), [`docs/slides/slides.pptx`](docs/slides/slides.pptx), [`docs/demo_video.mp4`](docs/demo_video.mp4) |
