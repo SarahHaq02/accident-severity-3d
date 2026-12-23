@@ -3,9 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Road Accident Severity in 3D</title>
-  <meta name="description" content="Two machine learning models predict road accident severity, compared live on a 3D map.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='7' width='5' height='8' fill='%23338ced'/%3E%3Crect x='9' y='2' width='5' height='13' fill='%23e24d8b'/%3E%3C/svg%3E">
+  <title>Accident Severity: two AI models on one globe</title>
+  <meta name="description" content="Two machine learning models predict road accident severity, compared live on a 3D globe.">
+  <meta name="theme-color" content="#02040b">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke-width='3.4' stroke-linecap='round'%3E%3Cpath d='M3 24a13 13 0 0 1 26 0' stroke='%236db8ff'/%3E%3Cpath d='M9 24a7 7 0 0 1 14 0' stroke='%23ff7eb6'/%3E%3C/svg%3E">
+  <link rel="preload" href="vendor/geist/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <script type="importmap">
     { "imports": {
@@ -14,74 +16,130 @@
     } }
   </script>
 </head>
-<body>
-  <main class="stage">
-    <div id="scene" aria-label="3D map of the United States. Click a place to choose where the accident happens."></div>
+<body data-view="space">
+  <header class="nav">
+    <a class="brand" href="#globe" data-go="space"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24a13 13 0 0 1 26 0"/><path class="b" d="M9 24a7 7 0 0 1 14 0"/></svg>Accident Severity</a>
+    <nav aria-label="Main">
+      <a href="#globe" data-go="space" aria-current="true">Globe</a><a href="#results">Results</a><a href="#method">Method</a>
+    </nav>
+    <div class="tools">
+      <span id="live" class="live" role="status"><i></i><span></span></span>
+      <button id="sound" type="button" class="icon" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4Z"/><path class="waves" d="M15 9a4 4 0 0 1 0 6M17.5 6.5a8 8 0 0 1 0 11"/><path class="cross" d="m15.5 9.5 5 5M20.5 9.5l-5 5"/></svg></button>
+      <button id="full" type="button" class="icon" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg></button>
+    </div>
+  </header>
 
-    <section id="intro" class="intro">
-      <h1>How serious would this accident be?</h1>
-      <p>Every light on this map stands for real accidents: 7 million of them, from 2016 to 2023. Choose a place and watch two AI models judge the next one.</p>
-      <button id="begin" type="button" disabled>Loading the map…</button>
-      <p id="intro-note" role="status"></p>
-    </section>
+  <main id="globe" class="stage">
+    <div id="scene" aria-label="The Earth from space. Click a place in the United States to choose where the accident happens."></div>
+    <div class="shade" aria-hidden="true"></div>
 
-    <button id="sound" type="button" class="sound" aria-label="Sound" aria-pressed="true">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4Z"/><path class="waves" d="M15 9a4 4 0 0 1 0 6M17.5 6.5a8 8 0 0 1 0 11"/><path class="cross" d="m15.5 9.5 5 5M20.5 9.5l-5 5"/></svg>
-    </button>
+    <button id="up" type="button" class="up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>Back to the globe</button>
+    <p id="story" class="story" hidden></p>
+    <p id="verdict" class="verdict" aria-live="polite" hidden></p>
 
-    <form id="panel" class="panel">
-      <div class="sign">
-        <strong id="place-name"></strong>
-        <span id="place-coords"></span>
+    <div class="round" role="group" aria-label="View">
+      <button id="nearer" type="button" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
+      <button id="farther" type="button" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+      <button id="centre" type="button" aria-label="Back to the chosen place" title="Back to the chosen place"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle class="dot" cx="12" cy="12" r="1.6"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg></button>
+      <button id="past" type="button" aria-pressed="false" aria-label="Show real accidents" title="Show real accidents"><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="dot" cx="6.5" cy="8" r="1.6"/><circle class="dot" cx="15" cy="6" r="1.6"/><circle class="dot" cx="11" cy="13" r="1.6"/><circle class="dot" cx="18" cy="15" r="1.6"/><circle class="dot" cx="7" cy="18" r="1.6"/><circle cx="11" cy="13" r="4.6"/></svg></button>
+    </div>
+
+    <form id="panel" class="card" aria-label="Accident report">
+      <header class="card-head"><p class="card-title">Accident report</p><p id="case" class="case"></p></header>
+      <div class="fields">
+        <button type="button" class="field" data-menu="place-menu" aria-expanded="false"><span class="k">Location</span><span class="v"><b id="place-code"></b><span id="place-name"></span></span></button>
+        <button type="button" class="field desk" data-menu="cond-menu" aria-expanded="false"><span class="k">Date and time</span><span class="v" id="f-when"></span></button>
+        <button type="button" class="field desk" data-menu="cond-menu" aria-expanded="false"><span class="k">Weather</span><span class="v" id="f-weather"></span></button>
+        <button type="button" class="field desk" data-menu="cond-menu" aria-expanded="false"><span class="k">Road</span><span class="v" id="f-road"></span></button>
+        <button type="button" class="field desk" data-menu="cond-menu" data-open="near" aria-expanded="false"><span class="k">Nearby</span><span class="v" id="f-near"></span></button>
+        <button type="button" class="field phone" data-menu="cond-menu" aria-expanded="false"><span class="k">Conditions<span id="cond-more"></span></span><span class="v" id="f-cond"></span></button>
       </div>
-      <p class="move muted">Click the map to move. <button id="whole" type="button" class="link">See the whole map</button></p>
-
-      <fieldset>
-        <legend>Weather</legend>
-        <div id="weather" class="chips tiles"></div>
-      </fieldset>
-
-      <fieldset>
-        <legend>Road type</legend>
-        <div id="road" class="chips three"></div>
-      </fieldset>
-
-      <div class="row">
-        <label>Month <select id="month"></select></label>
-        <label>Day <select id="weekday"></select></label>
+      <section class="assess" aria-label="What the two models say">
+        <p class="k">Assessment</p>
+        <button type="button" class="judge a" data-menu="model-menu" aria-expanded="false" disabled><span class="who"><i class="sample a"></i>Model A<small>MARBLE</small></span><span class="v" id="out-a"></span></button>
+        <button type="button" class="judge b" data-menu="model-menu" aria-expanded="false" disabled><span class="who"><i class="sample b"></i>Model B<small>CNN-BiLSTM</small></span><span class="v" id="out-b"></span></button>
+        <button type="button" class="judge past" data-menu="model-menu" aria-expanded="false" disabled><span class="who"><i class="sample past"></i>Past here<small>REAL DATA</small></span><span class="v" id="out-past"></span></button>
+        <p id="stamp" class="stamp" hidden></p>
+      </section>
+      <div class="act">
+        <button id="go" type="submit">Watch the crash<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></button>
+        <button id="witness" type="button" class="icon be" aria-label="Be there: watch it happen from the roadside" title="Be there: watch it happen from the roadside"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.6"/></svg><small>LIVE</small></button>
+        <button id="random" type="button" class="icon" aria-label="Random accident" title="Random accident"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3.5c5 0 5.5 10 10.5 10H21M3 17h3.500c2 0 3.200-1.600 4.200-3.500M13.500 10.300C14.400 8.500 15.500 7 17.500 7H21M18.500 4.500 21 7l-2.500 2.500M18.500 14.500 21 17l-2.500 2.500"/></svg></button>
       </div>
-      <label class="time">Time <output id="hour-text"></output>
-        <input id="hour" type="range" min="0" max="23.5" step="0.5" value="19">
-      </label>
 
-      <details>
-        <summary>What is nearby</summary>
-        <p class="about">Both models use these. The road and the crash change too.</p>
-        <div id="flags" class="checks"></div>
-      </details>
-      <details>
-        <summary>Exact weather values</summary>
-        <p class="about">Filled in from the weather you choose. Change a value to test it.</p>
-        <div id="numbers" class="numbers"></div>
-      </details>
+      <div id="place-menu" class="menu places" hidden>
+        <p class="about">Pick a state to go to its busiest area, or click any place on the globe.</p>
+        <div id="states"></div>
+      </div>
 
-      <button id="go" type="submit">Predict severity</button>
-      <button id="random" type="button" class="quiet">Random accident</button>
-      <p id="status" role="status" aria-live="polite"></p>
+      <div id="cond-menu" class="menu conds" hidden>
+        <fieldset><legend>Weather</legend><div id="weather" class="chips tiles"></div></fieldset>
+        <fieldset><legend>Road type</legend><div id="road" class="chips three"></div></fieldset>
+        <div class="row">
+          <label>Month <select id="month"></select></label>
+          <label>Day <select id="weekday"></select></label>
+        </div>
+        <label class="time">Time <output id="hour-text"></output><input id="hour" type="range" min="0" max="23.5" step="0.5" value="1.5"></label>
+        <button type="button" class="flat whole" data-day><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6.2v11.6l9.6-5.8-9.6-5.8Z"/></svg>Play every hour of this day</button>
+        <details id="near"><summary>What is nearby</summary>
+          <p class="about">Both models use these. The road and the crash change too.</p>
+          <div id="flags" class="checks"></div>
+        </details>
+        <details><summary>Exact weather values</summary>
+          <p class="about">Filled in from the weather you choose. Change a value to test it.</p>
+          <div id="numbers" class="numbers"></div>
+        </details>
+      </div>
+
+      <div id="model-menu" class="menu models" hidden></div>
     </form>
 
-    <p id="story" class="story" hidden></p>
-    <section id="answers" class="answers" hidden aria-label="Live predictions"></section>
+    <aside id="dial" class="dial" aria-label="Every hour of the day">
+      <div class="ring-wrap">
+        <div id="day-ring" class="ring" role="slider" tabindex="0" aria-label="Hour of the day" aria-valuemin="0" aria-valuemax="23.5" aria-valuenow="0"></div>
+        <div class="ring-mid">
+          <output id="ring-time"></output>
+          <span id="ring-sub">local time</span>
+          <button id="day-play" type="button" aria-label="Play every hour of the day" title="Play every hour of the day"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M9 6.5v11M15 6.5v11"/><path class="play" d="M8.5 6.2v11.6l9.6-5.8-9.6-5.8Z"/></svg></button>
+        </div>
+      </div>
+      <div id="day-tip" class="day-tip" hidden></div>
+      <p id="day-note" class="dial-note" role="status"></p>
+      <p class="dial-key"><span><i class="swatch inner"></i>Inner: Model A</span><span><i class="swatch outer"></i>Outer: Model B</span><span><i class="swatch split"></i>Disagree</span></p>
+      <div class="dial-tools"><button id="day-view" type="button" class="flat" aria-pressed="false">Table</button><button id="day-close" type="button" class="flat" hidden>Stop<span class="long"> the time-lapse</span></button></div>
+      <section id="real" class="real" aria-label="Real accidents" hidden>
+        <div class="real-top"><b>Real accidents</b><select id="real-year" aria-label="Year"></select></div>
+        <p id="real-count" aria-live="polite"></p>
+        <p class="real-key"></p>
+      </section>
+      <div id="day-table" class="day-table" hidden><table><thead><tr><th>Hour</th><th>Model A</th><th>Average</th><th>Model B</th><th>Average</th><th>Answers</th></tr></thead><tbody></tbody></table></div>
+    </aside>
 
-    <div class="key" aria-label="Map key">
-      <div><span class="label">Pillar colour: predicted severity. Height: average severity.</span><span id="severity-key" class="swatches"></span></div>
-      <div><span class="label">Past accidents</span>
-        <span class="muted">Taller: more accidents. Lighter: higher average severity.</span></div>
+
+    <div id="street" class="street" hidden>
+      <p class="onair"><b><i></i>LIVE</b><span id="street-where"></span></p>
+      <button id="street-leave" type="button" class="leave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>Back to the globe</button>
+      <p id="street-hint" class="street-hint"></p>
+      <section id="street-card" class="street-card" aria-live="polite" hidden>
+        <p id="street-story" class="street-story"></p>
+        <div id="street-answers" class="street-answers"></div>
+        <div class="street-act"><button id="street-again" type="button">Watch again</button><button id="street-hide" type="button" class="flat">Hide</button></div>
+      </section>
     </div>
+
+    <p id="status" class="toast" role="status" aria-live="polite"></p>
+    <p id="hint" class="hint"></p>
     <div id="tip" class="tip" hidden></div>
   </main>
 
-  <section class="findings">
+  <section id="intro" class="intro">
+    <h1>How serious would this accident be?</h1>
+    <p>Two published AI models, trained on 7 million real accidents in the United States, answer the same question side by side.</p>
+    <div class="load"><i id="load"></i></div>
+    <p id="intro-note" role="status">Loading the Earth</p>
+  </section>
+
+  <section id="results" class="findings">
     <h2>What the comparison shows</h2>
     <p id="summary" class="lead"></p>
 
@@ -103,7 +161,7 @@
     <div class="scroll"><table id="claims"></table></div>
     <p id="claims-note" class="muted"></p>
 
-    <h3>What each model looks at</h3>
+    <h3 id="method">What each model looks at</h3>
     <p class="muted">SHAP: share of all the influence on the answer. For Model A this is its strongest voter, the decision trees.</p>
     <div class="legend"><span><i class="dot a"></i>Model A</span><span><i class="dot b"></i>Model B</span></div>
     <div id="shap" class="shap"></div>
@@ -113,11 +171,11 @@
 
     <footer>
       <p>For study only. Do not use these predictions for real safety decisions. The crash is an example that follows the chosen conditions, not part of the answer. The drawings of the two models are simplified. Severity in this data means the effect on traffic, not injuries.</p>
-      <p>3D models: Open Robotics (CC0). Skies and ground: Poly Haven (CC0). Sound recordings: OpenGameArt contributors (CC0); the siren, tyre and model sounds are generated. Data: US Accidents (2016 to 2023), Moosavi et al., CC BY-NC-SA 4.0. State borders: us-atlas, from the US Census Bureau. Typeface: Overpass. Language models: SmolLM2 by Hugging Face (Apache 2.0). Built with Three.js, Gradio, XGBoost, PyTorch and Transformers.</p>
+      <p>Earth pictures: NASA Earth Observatory, Black Marble and Blue Marble (public domain). Snow, plants, heights and water: NASA MODIS and SRTM through NASA GIBS (public domain). Clouds: Solar System Scope (CC BY 4.0), moved and recoloured. Milky Way and Moon: NASA Scientific Visualization Studio, Deep Star Maps 2020 and CGI Moon Kit (public domain). Stars: Yale Bright Star Catalogue. Planets: Solar System Scope (CC BY 4.0), made smaller. 3D models: Open Robotics (CC0). Skies and ground: Poly Haven (CC0). Sound recordings: OpenGameArt contributors (CC0); the siren, tyre and model sounds are generated. Data: US Accidents (2016 to 2023), Moosavi et al., CC BY-NC-SA 4.0. State borders: us-atlas, from the US Census Bureau. Typefaces: Geist and Overpass (OFL). Language models: SmolLM2 by Hugging Face (Apache 2.0). Built with Three.js, Gradio, XGBoost, PyTorch and Transformers.</p>
     </footer>
   </section>
 
-  <noscript>This page needs JavaScript to draw the 3D map.</noscript>
-  <script type="module" src="js/main.js" onerror="document.getElementById('begin').hidden = true; document.getElementById('intro-note').textContent = 'The map could not load. Refresh the page to try again.'"></script>
+  <noscript>This page needs JavaScript to draw the Earth.</noscript>
+  <script type="module" src="js/main.js" onerror="document.getElementById('intro-note').textContent = 'The page could not load. Refresh the page to try again.'"></script>
 </body>
 </html>

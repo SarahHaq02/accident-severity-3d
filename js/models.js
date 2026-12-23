@@ -2,6 +2,7 @@
 // agents around them, and each one votes. Model B is a neural network.
 // The drawings are simplified. The pillar under each one shows the live answer:
 // colour = predicted severity, height = average severity over all four probabilities.
+// The white column on the scale beside it is what really happened near this place: the average severity of its past accidents.
 import * as THREE from "three";
 import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { AGENTS, MODEL_COLOR, SEVERITY, probRows } from "./config.js";
@@ -75,7 +76,7 @@ function council(color) {
 
 const along = (path, k, out) => { const x = Math.min(0.9999, k) * (path.length - 1), i = Math.floor(x); return out.lerpVectors(path[i], path[i + 1], x - i); };
 
-function digit(n) {                                       // small number beside the height scale
+export function digit(n) {                                // small number beside the height scale
   const c = document.createElement("canvas"); c.width = c.height = 64;
   const g = c.getContext("2d"); g.fillStyle = "#e6edf7"; g.font = "700 50px Overpass, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(n, 32, 36);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
@@ -112,6 +113,8 @@ export function createModel(id, x, z) {
   const bar = (w, h, px, py) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.02), line); m.position.set(px, py, 0); scale.add(m); };
   bar(0.03, 4 * UNIT, out * 1.75, 2 * UNIT);
   for (let i = 1; i <= 4; i++) { bar(0.24, 0.03, out * 1.64, i * UNIT); const d = digit(i); d.position.set(out * 2.08, i * UNIT, 0); scale.add(d); }
+  const pastSkin = glass(), past = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 1, 24).translate(0, 0.5, 0), pastSkin); pastSkin.uniforms.uColor.value.set("#c3cfe0"); past.position.x = out * 1.75; past.visible = false;
+  const pastEl = document.createElement("div"); pastEl.className = "vote real"; const pastTag = new CSS2DObject(pastEl); pastTag.center.set(out > 0 ? 0 : 1, 0.5); pastTag.position.x = out * 2.38; scale.add(past, pastTag);      // its label goes outside the numbers of the scale
 
   // the model itself stands on the pillar
   const holo = new THREE.Group(), bright = new THREE.Color(color).multiplyScalar(id === "a" ? 1.9 : 1.1);      // thin branches need more light
@@ -138,8 +141,8 @@ export function createModel(id, x, z) {
   const tag = new CSS2DObject(el); tag.center.set(0.5, 1);
   root.add(pillar, foot, scale, holo, feed, tag); if (voters) root.add(voters.root);
 
-  const s = { height: 0.12, target: 0.12, think: 0, thinking: false }, v = new THREE.Vector3();
-  const write = (big, small, more = "") => { el.innerHTML = `<span><i style="background:${color}"></i>Model ${id.toUpperCase()}</span>${big ? `<b>${big}</b>` : ""}<small>${small}</small>${more}`; };
+  const s = { height: 0.12, target: 0.12, think: 0, thinking: false, past: 0, pastTarget: 0 }, v = new THREE.Vector3();
+  const write = (big, small, more = "") => { el.innerHTML = `<div class="top"><span><i style="background:${color}"></i>Model ${id.toUpperCase()}</span>${big ? `<b>${big}</b>` : ""}</div>${small ? `<small>${small}</small>` : ""}${more}`; };
   const idle = () => write("", id === "a" ? "Voting agents" : "Neural network");
   idle();
 
@@ -148,6 +151,7 @@ export function createModel(id, x, z) {
     frame(dt, t) {
       s.height += (s.target - s.height) * (calm ? 1 : Math.min(1, dt * 3.2));
       s.think += ((s.thinking ? 1 : 0) - s.think) * Math.min(1, dt * 6);
+      s.past += (s.pastTarget - s.past) * (calm ? 1 : Math.min(1, dt * 2.4)); past.scale.y = Math.max(0.001, s.past); pastSkin.uniforms.uHeight.value = s.past; pastSkin.uniforms.uTime.value = calm ? 0 : t; pastTag.position.y = s.past;
       pillar.scale.y = s.height; skin.uniforms.uHeight.value = s.height; skin.uniforms.uTime.value = calm ? 0 : t; holo.position.y = s.height + 0.02; tag.position.y = s.height + (voters ? 3.6 : 3.15); if (voters) { voters.root.position.y = s.height + 0.1; voters.frame(dt, t, s.think, !!s.votes); }
       if (!calm) holo.rotation.y = t * (id === "a" ? 0.22 : -0.22);
       wire.opacity = 0.5 + 0.35 * s.think * (0.6 + 0.4 * Math.sin(t * 9)); pulse.material.opacity = 0.35 + 0.65 * s.think;
@@ -163,8 +167,11 @@ export function createModel(id, x, z) {
       const sev = SEVERITY[r.severity - 1];
       s.thinking = false; s.target = r.expected_severity * UNIT; scale.visible = true;
       paint.set(sev.color); s.votes = r.votes; voters?.show(r.votes);
-      write(`${r.severity} ${sev.name}`, `${Math.round(r.probabilities[r.severity - 1] * 100)}% ${(r.decided_by || "ml") === "ml" ? "sure" : "of the votes"}`, `<div class="more">${probRows(r.probabilities)}</div>`);
+      write(`${r.severity} ${sev.name}`, (r.decided_by || "ml") === "ml" ? "" : "Share of the votes", `<div class="more">${probRows(r.probabilities)}</div>`);
     },
-    reset() { s.thinking = false; s.target = 0.12; scale.visible = false; paint.set("#1b2940"); s.votes = null; voters?.show(null); idle(); },
+    // the average severity of the past accidents here, or nothing; one label is enough (both columns show the same number, and on the left it would go under the report)
+    showPast(mean) { past.visible = mean > 0; pastTag.visible = mean > 0 && out > 0; s.past = 0; s.pastTarget = (mean || 0) * UNIT; pastEl.innerHTML = mean > 0 ? `Real <b>${mean.toFixed(2)}</b>` : ""; },
+    reset() { s.thinking = false; s.target = 0.12; scale.visible = false; paint.set("#1b2940"); s.votes = null; voters?.show(null); idle(); s.pastTarget = 0; past.visible = pastTag.visible = false; },
   };
 }
+
