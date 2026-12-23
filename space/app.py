@@ -6,7 +6,9 @@ No token is needed here. If one is ever needed, store it as a Space secret, neve
 import json
 import math
 import os
+import threading
 import time
+from collections import OrderedDict
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
 from pathlib import Path
@@ -97,8 +99,8 @@ def answer(probabilities, ms):
             "expected_severity": round(sum((i + 1) * v for i, v in enumerate(p)), 3), "ms": round(ms, 2)}
 
 
-def predict(lat, lng, month, weekday, hour, weather, road, flags, temperature, humidity, pressure, visibility, wind_speed, precipitation, judge=None):
-    """Return the severity (1 to 4) predicted by Model A and Model B for one situation."""
+def make_row(lat, lng, month, weekday, hour, weather, road, flags, temperature, humidity, pressure, visibility, wind_speed, precipitation):
+    """The inputs as one row of the data, with the same columns as in training."""
     if not (24 <= lat <= 50 and -125 <= lng <= -66):
         raise gr.Error("Pick a location inside the mainland United States.")
     if weather not in WEATHER_GROUPS or road not in ROAD_TYPES:
@@ -108,10 +110,44 @@ def predict(lat, lng, month, weekday, hour, weather, road, flags, temperature, h
            "humidity": humidity, "pressure": pressure, "visibility": visibility, "wind_speed": wind_speed, "precipitation": precipitation}
     chosen = {str(f).lower() for f in (flags or [])}
     row.update({f: int(f in chosen) for f in FLAGS})
+    return row
+
+
+class Remembered:
+    """The answers of the language model agents, kept by their exact question. A question always gets the same answer
+    (one pass through the model, no sampling; only the last of about seven digits can differ), so a kept answer is that answer. Each agent's question holds only its own facts:
+    when only the hour changes, only the time agent reads again, and the answer comes about four times sooner."""
+
+    def __init__(self, ask, size=20000):
+        self.ask, self.size, self.kept, self.lock = ask, size, OrderedDict(), threading.Lock()
+
+    def __call__(self, prompts):
+        keys = [json.dumps(p) for p in prompts]
+        with self.lock:
+            known = {k: self.kept[k] for k in keys if k in self.kept}
+        new = [i for i, k in enumerate(keys) if k not in known]
+        if new:
+            known.update(zip((keys[i] for i in new), self.ask([prompts[i] for i in new])))
+        with self.lock:
+            for k in keys:
+                self.kept[k] = known[k]
+                self.kept.move_to_end(k)
+            while len(self.kept) > self.size:
+                self.kept.popitem(last=False)
+        return [known[k] for k in keys]
+
+
+cpu_judge = Remembered(lambda prompts: HELPER.submit(ask_on_cpu, prompts).result() if HELPER else ask_on_cpu(prompts))
+gpu_judge = Remembered(ask_on_gpu)      # the graphics card calculates with fewer digits, so it keeps its own answers
+
+
+def predict(lat, lng, month, weekday, hour, weather, road, flags, temperature, humidity, pressure, visibility, wind_speed, precipitation, judge=None):
+    """Return the severity (1 to 4) predicted by Model A and Model B for one situation."""
+    row = make_row(lat, lng, month, weekday, hour, weather, road, flags, temperature, humidity, pressure, visibility, wind_speed, precipitation)
     x = to_matrix(pd.DataFrame([row]).astype("float64"), PREP)
 
     t = time.perf_counter()
-    a, share = ask_marble(row, x, judge or (lambda prompts: HELPER.submit(ask_on_cpu, prompts).result() if HELPER else ask_on_cpu(prompts)))
+    a, share = ask_marble(row, x, judge or cpu_judge)
     ms_a = (time.perf_counter() - t) * 1000
     t = time.perf_counter()
     with torch.inference_mode():
@@ -120,10 +156,21 @@ def predict(lat, lng, month, weekday, hour, weather, road, flags, temperature, h
     return {"model_a": {**answer(share, ms_a), "severity": a["severity"], "confidence": round(a["confidence"], 4), "votes": a["votes"], "decided_by": a["decided_by"]}, "model_b": answer(b, ms_b), "night": bool(row["night"])}
 
 
+def predict_day(lat, lng, month, weekday, hour, weather, road, flags, temperature, humidity, pressure, visibility, wind_speed, precipitation):
+    """The same situation at every full hour of the day, sent hour by hour as soon as each one is ready.
+    The day starts at the given hour and goes round to the hour before it. Only the time agent of Model A reads a new
+    text each hour; the texts of the other agents repeat, and their kept answers are used (see Remembered)."""
+    inputs = [lat, lng, month, weekday, hour, weather, road, flags, temperature, humidity, pressure, visibility, wind_speed, precipitation]
+    start = int(hour) % 24
+    for i in range(24):
+        inputs[4] = (start + i) % 24
+        yield {"hour": inputs[4], **predict(*inputs)}
+
+
 def predict_gpu(*situation):
     """Like predict, with the language model on the graphics card. Free visitors may have to wait for one, so the website uses /predict.
     The card calculates with fewer digits, so a vote can change when two severities are almost equal."""
-    return predict(*situation, judge=ask_on_gpu)
+    return predict(*situation, judge=gpu_judge)
 
 
 page = gr.Interface(
@@ -142,6 +189,8 @@ page = gr.Interface(
 
 with gr.Blocks(title="Road Accident Severity") as demo:
     page.render()
+    day = gr.JSON(visible=False)        # for the time-lapse of the website: no part of the form
+    gr.Button("Every hour of the day", visible=False).click(predict_day, page.input_components, day, api_name="predict_day")
     if SLM_GPU:
         gr.Button("Ask on the graphics card (may have to wait)").click(predict_gpu, page.input_components, page.output_components, api_name="predict_gpu")
 

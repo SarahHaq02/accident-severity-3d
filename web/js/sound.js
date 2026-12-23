@@ -48,10 +48,14 @@ export const sound = {
     for (const f of [311, 370, 415, 494, 622]) for (const d of [-3, 3]) { const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = f; o.detune.value = d; o.connect(soft); o.start(t); o.stop(t + 3.1); }
     for (const [at, v] of [[0, 0], [0.08, 0.055], [0.8, 0.055], [0.95, 0], [1.15, 0], [1.25, 0.065], [2.7, 0.065], [3, 0]]) g.gain.linearRampToValueAtTime(v, t + at);
   },
-  siren(active) {                                          // drives in from the left, then the driver switches it off
+  siren(active, far = 0, from = -0.85) {                   // drives in from the left, then the driver switches it off; far: seconds it needs from far down the road
     if (!ctx || !loops.siren) return;
-    const { g, p } = loops.siren, t = ctx.currentTime; clearTimeout(sirenOff); p.pan.cancelScheduledValues(t);
+    const { g, p } = loops.siren, t = ctx.currentTime; clearTimeout(sirenOff); p.pan.cancelScheduledValues(t); g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t);
     if (!active) return level(g, 0, 0.5);
+    if (far > 3) {                                        // faint at first, louder as it comes nearer
+      g.gain.setValueAtTime(0.012, t); g.gain.exponentialRampToValueAtTime(0.3, t + far); p.pan.setValueAtTime(from, t); p.pan.linearRampToValueAtTime(from * 0.2, t + far);
+      sirenOff = setTimeout(() => level(g, 0, 1.5), (far + 2.2) * 1000); return;
+    }
     p.pan.setValueAtTime(-0.85, t); p.pan.linearRampToValueAtTime(-0.2, t + 3); level(g, 0.22, 1.8); sirenOff = setTimeout(() => level(g, 0, 1.2), 4200);
   },
   think(active) {

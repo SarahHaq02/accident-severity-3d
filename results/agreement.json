@@ -1,0 +1,22 @@
+{
+ "test": {
+  "accidents": 1000,
+  "disagree": 0.248,
+  "agree_right": 0.5292553191489362,
+  "split_a_right": 0.3911290322580645,
+  "split_b_right": 0.3467741935483871,
+  "split_neither": 0.2620967741935484,
+  "split_one_level": 0.717741935483871,
+  "split_b_higher": 0.6330645161290323
+ },
+ "real": {
+  "accidents": 3000,
+  "disagree": 0.191,
+  "agree_right": 0.8191182529872271,
+  "split_a_right": 0.6649214659685864,
+  "split_b_right": 0.2530541012216405,
+  "split_neither": 0.08202443280977312,
+  "split_one_level": 0.774869109947644,
+  "split_b_higher": 0.68760907504363
+ }
+}

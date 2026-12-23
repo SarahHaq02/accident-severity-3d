@@ -6,6 +6,7 @@ TITLE = "Voting Language Model Agents or One Neural Network? Two Papers on Road 
 names = HERE / "names.txt"; names = names.read_text(encoding="utf-8").strip() if names.exists() else "Submitted by: ________________________"
 eq, lim, var = c["equal_balance"], m["agent_limits"], m["variants"]; aeq, beq = eq["MARBLE, our fine-tuned agents"], eq["CNN-BiLSTM-Attention"]
 ready = c["ready_made_answers"]; lead = c["lead_of_a_95"]; rng = lambda r: f"{r[0] * 100:.0f} to {r[1] * 100:.0f}"; seconds = lambda ms: f"{ms / 1000:.1f} seconds" if ms > 1000 else f"{ms:.0f} ms"
+ag = read("agreement"); agr, agt = ag["real"], ag["test"]      # src/agreement.py: how often the two models give different answers
 
 SUMMARY = f"""Model A is ahead: {pct(a['real_accuracy'])} against {pct(b['real_accuracy'])} accuracy on random accidents, and {pct(aeq['accuracy'])} against {pct(beq['accuracy'])} on a balanced test when both are trained with equal shares of every severity.
 Its lead comes from the decision trees; the language models change few answers. On random accidents it is no more accurate than always answering "severity 2" ({pct(m['baseline_real']['accuracy'])}), but it finds rare accidents that this rule misses. We could not reach the numbers in either paper, and we show why."""
@@ -47,14 +48,26 @@ Model B is by far the smallest, but it is less accurate and takes longer to trai
 <h3>Limits of our work</h3>
 <ul><li>We found no public code or trained models for either paper. Both models are our own versions, built from the text of the papers and trained by us, so the results describe these versions and not the original programs.</li><li>Our language model is about five times smaller than the paper's, and learned from 2,000 accidents only.</li><li>The 1.7B model was tested on {c['ready_accidents']} accidents, in 4-bit form, so its result is rough.</li><li>Both models miss most accidents of severity 4. They are not good enough for real safety decisions.</li><li>A random split is easier than predicting future years.</li></ul>"""
 
-SYSTEM = """<p>Both models run behind one API, a Gradio app [10] made for a Hugging Face Space. It receives a place, the weather, the time and the road, and returns the severity and probabilities of both models and the five votes of Model A. The input is prepared by the same code as the training data.</p>
-<p>The website is built with Three.js [11]. A user clicks a place on a map made from the real accidents, and sets the weather, time and road. While the API works, the page plays a crash that fits these conditions; it is an example and not part of the answer. Then two pillars rise: the colour is the predicted severity and the height is the average severity.
-Five balls above Model A show the vote of each agent. All answers come live from the API, and errors are shown as a message. The page also shows the results of this report.</p>"""
+AGREE_TEXT = f"""<p>The website marks every accident on which the two models choose different severities (Section 7), so we measured how often this happens. In real traffic they disagree on {pct(agr['disagree'])} of the accidents, and on {pct(agt['disagree'])} of the balanced test. Most disagreements are small: {pct(agr['split_one_level'], 0)} are one level apart, and in {pct(agr['split_b_higher'], 0)} of them Model B gives the higher severity.
+Agreement is a useful signal. When both give the same answer, it is right {pct(agr['agree_right'])} of the time in real traffic and {pct(agt['agree_right'])} on the balanced test, more than the {pct(a['real_accuracy'])} and {pct(a['accuracy'])} of Model A on all accidents. When they disagree in real traffic, Model A is usually the one that is right (Table 7).</p>"""
+AGREE = [[n, pct(s["disagree"]), pct(s["agree_right"]), pct(s["split_a_right"]), pct(s["split_b_right"]), pct(s["split_neither"])] for n, s in (("Real traffic (3,000)", agr), ("Balanced test (1,000)", agt))]
 
-LINKS = """<p><b>Links.</b> Website: <a href="https://sarahhaq02.github.io/accident-severity-3d/">sarahhaq02.github.io/accident-severity-3d</a>. Code: <a href="https://github.com/SarahHaq02/accident-severity-3d">github.com/SarahHaq02/accident-severity-3d</a>.
+SYSTEM = f"""<h3>Hugging Face</h3>
+<p>The trained files are published on the Hugging Face Hub: the XGBoost trees with the scaling of the inputs, the Model B network, and the LoRA adapter that the four agents share. One Gradio app [10] on a Hugging Face Space loads both models and offers three API calls.
+<code>/predict</code> takes one accident (place, month, weekday, hour, weather, road type, nearby features and six weather values) and returns, for each model, the severity, how the answer is spread over the four severities (for Model A the shares of the vote) and the average severity, together with the five votes of Model A. It runs on the processor and answers in about 3 to 5 seconds.
+<code>/predict_gpu</code> does the same with the language model on a graphics card. <code>/predict_day</code> repeats the accident for all 24 hours and sends each hour as soon as it is ready: the first after about 3 seconds, then about one per second, because only the text of the temporal agent changes from hour to hour and the other answers are kept.
+The input is prepared by the same code as the training data. Any program can call the API, for example with <code>gradio_client</code>; the README gives an example. No token or password is stored in the code: files were uploaded from our own computer after logging in there.</p>
+<h3>The Three.js website</h3>
+<p>The website is built with Three.js [11] and runs on a second, static Space. It shows the Earth with NASA's day and night pictures; the sun stands where it would at the chosen month and hour, and the clouds follow the chosen weather. The user picks a place by clicking the globe or a state, and sets the weather, road type, month, day, hour, nearby features and, if wanted, exact weather values.
+After every change the page calls <code>/predict</code>, and two beams rise from the place (Figure 5): blue for Model A, dashed pink for Model B. Their height is the average severity, read on a scale from 1 to 4 beside them. When the two models choose different severities, a red "Models disagree" label and a red ring appear on the globe, and a red &ne; sign between the two answers in the bar below.</p>
+<p>The clock button plays the whole day. The page calls <code>/predict_day</code>, the sun moves hour by hour, and a chart draws the average severity of both models, with red bands for the hours in which they disagree. The user can pause, drag to any hour, or open the same numbers as a table.
+"Watch the crash" flies the camera down to a small road at the place (Figure 6). A crash that fits the chosen conditions plays there; it is calculated by a small physics model and is only an example, not part of the answer. Beside it, one pillar per model shows the answer: the colour is the severity and the height the average severity. Five balls above Model A show the vote of each of its voters.</p>
+<p>All answers come live from the API; no answer is written into the page. A status light shows when the models are working. If the Space is asleep, the page says so and keeps trying while it wakes up; other errors are shown as a short message. The user can rotate the globe by dragging, zoom with the wheel or buttons, and hover over the chart. The Results and Method parts of the page show the measures and the main differences from this report.</p>"""
+
+LINKS = """<p><b>Links.</b> Website: <a href="https://huggingface.co/spaces/GojoSatoru135/accident-severity-globe">huggingface.co/spaces/GojoSatoru135/accident-severity-globe</a>. Code: <a href="https://github.com/SarahHaq02/accident-severity-3d">github.com/SarahHaq02/accident-severity-3d</a>.
 API: <a href="https://huggingface.co/spaces/GojoSatoru135/accident-severity">huggingface.co/spaces/GojoSatoru135/accident-severity</a>. Models: <a href="https://huggingface.co/GojoSatoru135/accident-severity-models">huggingface.co/GojoSatoru135/accident-severity-models</a>.</p>"""
 
-CONCLUSION = f"""<p>We rebuilt two different ideas for one problem and tested them on the same accidents. The voting system was more accurate than the neural network, but only because of its decision trees; four fine-tuned language models added a readable vote and no accuracy. The neural network is small and fast and finds slightly more of the worst accidents.
+CONCLUSION = f"""<p>We rebuilt two different ideas for one problem and tested them on the same accidents. The voting system was more accurate than the neural network, but only because of its decision trees; four fine-tuned language models added a readable vote and no accuracy. The neural network is small and fast and finds slightly more of the worst accidents. When the two agree, they are right more often than either model alone, so the website shows where they disagree.
 Neither came near the published numbers, and a simple check of the data suggests that 89.8% cannot be reached with facts known at the time of the accident. The next useful step is better data, such as traffic volume and vehicle speed, and not a larger model.</p>"""
 
 REFERENCES = ["K. U. Qasim and J. Zhang, \"MARBLE: A Multi-Agent Rule-Based LLM Reasoning Engine for Accident Severity Prediction,\" <i>IEEE Transactions on Intelligent Transportation Systems</i>, vol. 27, 2026, doi: 10.1109/TITS.2026.3715630. Free text: arXiv:2507.04893.",
@@ -68,7 +81,7 @@ REFERENCES = ["K. U. Qasim and J. Zhang, \"MARBLE: A Multi-Agent Rule-Based LLM 
     "L. Grinsztajn, E. Oyallon and G. Varoquaux, \"Why Do Tree-Based Models Still Outperform Deep Learning on Typical Tabular Data?,\" in <i>Proc. NeurIPS</i>, 2022.",
     "A. Abid et al., \"Gradio: Hassle-Free Sharing and Testing of ML Models in the Wild,\" arXiv:1906.02569, 2019.",
     "Three.js, version 0.170, MIT licence, threejs.org."]
-HELP = "Other software: PyTorch, scikit-learn, Transformers, PEFT, bitsandbytes, pandas and NumPy. 3D models by Open Robotics, skies by Poly Haven and sounds from OpenGameArt (all CC0). An AI assistant (Claude) helped to write the code and this report."
+HELP = "Other software: PyTorch, scikit-learn, Transformers, PEFT, bitsandbytes, pandas and NumPy. Earth pictures by NASA (Blue Marble and Black Marble, public domain), clouds by Solar System Scope (CC BY 4.0), 3D models by Open Robotics, skies by Poly Haven and sounds from OpenGameArt (all CC0). An AI assistant (Claude) helped to write the code and this report."
 
 P = []
 add = P.append
@@ -159,9 +172,13 @@ shap = m["shap"]; other = {k: v for k, _, v in shap["model_b"]}; top = sorted(((
 add("<h3>What the models look at</h3>" + SHAP_TEXT)
 add(figure(bars([(n, [(A, x), (B, y)]) for n, x, y in top], max(max(t[1:]) for t in top), pct, height=9), "Share of all influence on the answer (SHAP), ten strongest inputs. For Model A this is the tree agent."))
 
+add("<h3>When do the two models disagree?</h3>" + AGREE_TEXT)
+add(table("Agreement of the two models on the same accidents. The last three columns count only the accidents on which they disagree.", ["", "Models disagree", "Right when both agree", "Disagree: A right", "B right", "Neither"], AGREE, "n"))
+
 add("<h2>6. Discussion</h2>" + DISCUSSION)
-add("<h2>7. The system</h2>" + SYSTEM)
-add(figure('<img src="website.png" alt="The 3D website with the answers of both models">', "The website. The crash is an example that fits the chosen conditions; the two pillars and percentages are the live answers of the models."))
+add("<h2>7. Deployment and the website</h2>" + SYSTEM)
+add(figure('<img src="globe.jpg" alt="The globe with the beams of both models, the Models disagree label and the 24-hour chart">', "The globe for a rainy Wednesday in July on a street in Illinois. Over the day the two models disagree in 13 of 24 hours (red bands). The picture shows midnight: Model A says 2 and Model B says 4, so the red label and the &ne; sign appear."))
+add(figure('<img src="crash.jpg" style="width:66%;margin:0 auto" alt="The road scene with the pillars of both models and the five voters of Model A">', "After &ldquo;Watch the crash&rdquo;, for the same accident. The pillars and percentages are the live answers of the models, and the five labelled balls above Model A are its voters. The crash is only an example of these conditions."))
 add(LINKS)
 add("<h2>8. Conclusion</h2>" + CONCLUSION)
 add("<h2>References</h2><ol class='refs'>" + "".join(f"<li>{r}</li>" for r in REFERENCES) + f"</ol><p class='help'>{HELP}</p>")

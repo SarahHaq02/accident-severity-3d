@@ -1,19 +1,32 @@
-// The big picture: real sky photos, sunlight, the glowing map, and one column of light per half-degree cell of real accidents.
+// Draws the page: either the Earth from space, or the road scene high above the same Earth. Also the light, the sky photos, the film look and the dive between the two.
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
-import { calm, ease, project, smooth } from "./geo.js";
+import { calm, ease, smooth } from "./geo.js";
 import { SKIES } from "./assets.js";
+import { createGlobe, PICTURES } from "./earth.js";
 
-const RAMP = ["#1757ac", "#2370cd", "#338ced", "#6aabf1", "#9dc8f7", "#cce3fd"].map(c => new THREE.Color(c));
 const NIGHT = new THREE.Color("#05070c"), DAY = new THREE.Color("#1a3350");
+// the colour of each sky photo just above the horizon: from the roadside, the far land fades into it
+const HORIZON = { night: [180, 194, 208], dusk: [154, 135, 151], day: [156, 162, 177], overcast: [129, 134, 143] };
 
 // the soft glow around bright things. It is calculated at half size, and one invalid pixel cannot spread and turn the picture black
 class Glow extends UnrealBloomPass {
   constructor(...a) {
     super(...a); const m = this.materialHighPassFilter;
+    // Three.js blurs with an almost flat kernel, which turns every small light into a square; a real bell curve keeps the glow round
+    for (const b of this.separableBlurMaterials) { const r = b.defines.KERNEL_RADIUS, sigma = r / 2.6; b.uniforms.gaussianCoefficients.value = Array.from({ length: r }, (_, i) => Math.exp(-0.5 * i * i / (sigma * sigma))); }
+    // the smallest glow pictures are blown up a lot; a smooth (bicubic) blow-up keeps them round instead of square
+    const c = this.compositeMaterial, smooth = `vec4 smoothTex(sampler2D t, vec2 uv){
+      vec2 size = vec2(textureSize(t, 0)), p = uv * size - .5, i = floor(p), f = p - i, f2 = f * f, f3 = f2 * f;
+      vec2 w0 = (1. - 3. * f + 3. * f2 - f3) / 6., w1 = (4. - 6. * f2 + 3. * f3) / 6., w2 = (1. + 3. * f + 3. * f2 - 3. * f3) / 6., w3 = f3 / 6., g0 = w0 + w1, g1 = w2 + w3;
+      vec2 a = (i - .5 + w1 / g0) / size, b = (i + 1.5 + w3 / g1) / size;
+      return g0.y * (g0.x * texture2D(t, a) + g1.x * texture2D(t, vec2(b.x, a.y))) + g1.y * (g0.x * texture2D(t, vec2(a.x, b.y)) + g1.x * texture2D(t, b));
+    }
+    void main() {`;
+    c.fragmentShader = c.fragmentShader.replace("void main() {", smooth).replace(/texture2D\(blurTexture([2-5]), vUv\)/g, "smoothTex(blurTexture$1, vUv)");
     m.fragmentShader = m.fragmentShader.replace("vec4 texel = texture2D( tDiffuse, vUv );", "vec4 texel = texture2D( tDiffuse, vUv ); texel.rgb = vec3(texel.r > 0. ? min(texel.r, 40.) : 0., texel.g > 0. ? min(texel.g, 40.) : 0., texel.b > 0. ? min(texel.b, 40.) : 0.);");
   }
   from(renderer, picture) {
@@ -32,13 +45,25 @@ class Glow extends UnrealBloomPass {
 
 // last step for every picture: add the glow, darker corners, a little film grain, and lens blur above and below the crash in close shots
 const FILM = {
-  name: "Film", depthTest: false, depthWrite: false, uniforms: { tDiffuse: { value: null }, tGlow: { value: null }, uBlur: { value: 0 }, uTime: { value: 0 }, uShape: { value: 1.7 } },
+  name: "Film", depthTest: false, depthWrite: false, uniforms: { tDiffuse: { value: null }, tGlow: { value: null }, tCloud: { value: null }, uBlur: { value: 0 }, uTime: { value: 0 }, uShape: { value: 1.7 }, uDive: { value: 0 }, uVeil: { value: 0 }, uSmooth: { value: 1 }, uAir: { value: new THREE.Color("#0b1730") } },
   vertexShader: "varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-  fragmentShader: `uniform sampler2D tDiffuse, tGlow; uniform float uBlur, uTime, uShape; varying vec2 v;
+  fragmentShader: `uniform sampler2D tDiffuse, tGlow, tCloud; uniform float uBlur, uTime, uShape, uDive, uVeil, uSmooth; uniform vec3 uAir; varying vec2 v;
     void main(){
-      vec3 c = texture2D(tDiffuse, v).rgb; float far = max(0., abs(v.y - .5) - .17) * uBlur;
+      vec3 c = textureLod(tDiffuse, v, 0.).rgb;
+      if (uSmooth > .5) {      // smooths stair steps at edges: looks along the edge and mixes the neighbours
+        vec2 p = 1. / vec2(textureSize(tDiffuse, 0)); vec3 w = vec3(.3, .59, .11);
+        #define near(x, y) min(textureLod(tDiffuse, v + vec2(x, y) * p, 0.).rgb, 3.)
+        float a = dot(near(-.7, -.7), w), b = dot(near(.7, -.7), w), d = dot(near(-.7, .7), w), e = dot(near(.7, .7), w), m = dot(min(c, 3.), w), lo = min(m, min(min(a, b), min(d, e))), hi = max(m, max(max(a, b), max(d, e)));
+        if (hi - lo > .04 + hi * .12) { vec2 t = vec2(d + e - a - b, b + e - a - d); t.x = -t.x; t = clamp(t / (min(abs(t.x), abs(t.y)) + .03 * (a + b + d + e) + .004), -5., 5.) * p; vec3 q = .5 * (min(textureLod(tDiffuse, v - t * .17, 0.).rgb, 3.) + min(textureLod(tDiffuse, v + t * .17, 0.).rgb, 3.)); c = mix(c, q, .9); }
+      }
+      if (uDive > .01) { float w = 1.; float j = fract(sin(dot(v, vec2(127.1, 311.7))) * 43758.5); for (int i = 1; i <= 12; i++) { c += min(textureLod(tDiffuse, mix(v, vec2(.5, .52), (float(i) - j) / 12. * .3 * uDive), 0.).rgb, 4.); w += 1.; } c /= w; }      // speed lines while the camera falls through the clouds
+      float far = max(0., abs(v.y - .5) - .17) * uBlur;
       if (far > .002) { float w = 1.; for (int i = 1; i <= 14; i++) { float f = float(i), a = f * 2.39996, r = sqrt(f / 14.) * far * .024; c += min(texture2D(tDiffuse, v + vec2(cos(a), sin(a) * uShape) * r).rgb, 3.); w += 1.; } c /= w; }
       c += texture2D(tGlow, v).rgb;
+      if (uVeil > .001) {      // clouds rush past and hide the cut between the two scenes
+        vec2 q = (v - .5) * vec2(uShape, 1.) * (1.15 - .8 * uVeil); float n = smoothstep(.05, .8, textureLod(tCloud, q * vec2(.16, .24) + vec2(.31, .6), 0.).r * .65 + textureLod(tCloud, q * vec2(.4, .6) + vec2(.7, .3), 0.).r * .35);
+        c = mix(c, uAir * (.6 + 1.1 * n), smoothstep(0., .95, uVeil * 1.95 - 1. + n));
+      }
       float edge = length((v - .5) * vec2(1., .86)); c *= 1. - .42 * smoothstep(.38, .86, edge);
       gl_FragColor = vec4(c, 1.);
       #include <tonemapping_fragment>
@@ -46,11 +71,13 @@ const FILM = {
       gl_FragColor.rgb += (fract(sin(dot(v * 913.7 + fract(uTime), vec2(12.9898, 78.233))) * 43758.5453) - .5) * .014;
     }` };
 
-export function createWorld(box, states, history, assets) {
+export function createWorld(box, { states, real, assets, onPick, onHover }) {
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
   let sharp = 1, limit = 1.5;
+  // chips inside the processor are about five times slower than a graphics card, so they get fewer pixels and cheaper edges from the start
+  const gl = renderer.getContext(), chip = gl.getExtension("WEBGL_debug_renderer_info"), weak = /intel|uhd|iris|basic render|swiftshader|llvmpipe|radeon\(tm\) graphics|vega|adreno|mali|powervr/i.test(chip ? gl.getParameter(chip.UNMASKED_RENDERER_WEBGL) : "");
   renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.08;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = !weak; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   box.append(renderer.domElement);
   const labels = new CSS2DRenderer();
   labels.domElement.className = "labels";
@@ -61,7 +88,7 @@ export function createWorld(box, states, history, assets) {
   scene.fog = new THREE.FogExp2(NIGHT.getHex(), 0.0026);
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 900);
   const controls = new OrbitControls(camera, renderer.domElement);
-  Object.assign(controls, { enableDamping: true, maxPolarAngle: 1.5, minDistance: 5, maxDistance: 260, autoRotateSpeed: 0.45 });
+  Object.assign(controls, { enableDamping: true, minDistance: 5, maxDistance: 100, maxPolarAngle: 1.42, enablePan: false, enabled: false });
 
   const sky = new THREE.HemisphereLight("#cfe0ff", "#10131a", 1.1);
   const sun = new THREE.DirectionalLight("#fff3df", 1);
@@ -72,18 +99,25 @@ export function createWorld(box, states, history, assets) {
   // ---------- real sky photos, mixed by time and weather ----------
   const dome = new THREE.Mesh(new THREE.SphereGeometry(600, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
-    uniforms: { ...Object.fromEntries(SKIES.map(n => ["t_" + n, { value: assets.sky[n] }])), uMix: { value: new THREE.Vector4(1, 0, 0, 0) }, uTint: { value: new THREE.Color("#ffffff") }, uShow: { value: 0 }, uBase: { value: scene.background } },
+    uniforms: { ...Object.fromEntries(SKIES.map(n => ["t_" + n, { value: assets.sky[n] }])), uMix: { value: new THREE.Vector4(1, 0, 0, 0) }, uTint: { value: new THREE.Color("#ffffff") }, uShow: { value: 1 }, uHaze: { value: new THREE.Color("#05070c") }, uBase: { value: scene.background }, uLow: { value: new THREE.Color() }, uStreet: { value: 0 } },
     vertexShader: "varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position.z = gl_Position.w * .99999; }",
-    fragmentShader: `uniform sampler2D t_night, t_dusk, t_day, t_overcast; uniform vec4 uMix; uniform vec3 uTint, uBase; uniform float uShow; varying vec3 d;
+    fragmentShader: `uniform sampler2D t_night, t_dusk, t_day, t_overcast; uniform vec4 uMix; uniform vec3 uTint, uBase, uHaze, uLow; uniform float uShow, uStreet; varying vec3 d;
       void main(){
         vec3 n = normalize(d); float e = abs(asin(clamp(n.y, -1., 1.))); e *= mix(3., 1., smoothstep(0., 1.3, e));     // the camera sees only a thin band of sky, so show more of the photo in it, and its mirror image below the horizon
         vec2 uv = vec2(atan(n.z, n.x) / 6.28318 + .8, e / 3.14159 + .5);
         vec3 c = texture2D(t_night, uv).rgb * uMix.x + texture2D(t_dusk, uv).rgb * uMix.y + texture2D(t_day, uv).rgb * uMix.z + texture2D(t_overcast, uv).rgb * uMix.w;
         c = mix(c, pow(c, vec3(1.8)) * 1.5, uMix.x);                                            // the night photo is long-exposed: make it dark again
         c = mix(vec3(dot(c, vec3(.3, .6, .1))), c, 1. + .55 * uMix.z);
-        gl_FragColor = vec4(mix(uBase, c * uTint, uShow * smoothstep(-.17, .0, n.y)), 1.);
+        gl_FragColor = vec4(mix(mix(uBase, uLow, uStreet), c * uTint, uShow * smoothstep(-.12, .2, n.y)) + uHaze * (1. - uStreet) * (exp(-max(n.y + .205, 0.) * 19.) + .25 * exp(-max(n.y + .205, 0.) * 5.)), 1.);      // from the roadside the sky meets the land in the colour of the air
       }` }));
   dome.renderOrder = -10; dome.frustumCulled = false; dome.layers.enable(1); scene.add(dome);
+  const low = SKIES.map(n => new THREE.Color().setRGB(...HORIZON[n].map(v => v / 255), THREE.SRGBColorSpace));
+  function horizon(out) {                                 // the same mix of photos as the sky shader, just above the horizon
+    const m = dome.material.uniforms.uMix.value, w = [m.x, m.y, m.z, m.w]; out.setRGB(0, 0, 0); low.forEach((c, i) => { out.r += c.r * w[i]; out.g += c.g * w[i]; out.b += c.b * w[i]; });
+    for (const k of ["r", "g", "b"]) out[k] += (out[k] ** 1.8 * 1.5 - out[k]) * m.x;
+    const grey = out.r * 0.3 + out.g * 0.6 + out.b * 0.1, more = 1 + 0.55 * m.z; for (const k of ["r", "g", "b"]) out[k] = grey + (out[k] - grey) * more;
+    return out.multiply(dome.material.uniforms.uTint.value);
+  }
 
   // reflections for car paint and glass: one small picture of the surroundings per sky, plus street lamps at night
   const pmrem = new THREE.PMREMGenerator(renderer), around = {};
@@ -107,110 +141,62 @@ export function createWorld(box, states, history, assets) {
     new THREE.PointsMaterial({ color: "#dbe7ff", size: 1.1, transparent: true, opacity: 0.85, fog: false, depthWrite: false }));
   scene.add(stars);
 
-  // ---------- glowing floor grid with a slow radar ring ----------
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(420, 420).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { uTime: { value: 0 } },
-    vertexShader: "varying vec2 p; void main(){ p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-    fragmentShader: `varying vec2 p; uniform float uTime;
+  // ---------- the real land far below the road scene, with its city lights and clouds ----------
+  const globe = createGlobe(box, { states, real, assets, onPick, onHover });
+  const below = new THREE.Mesh(new THREE.CircleGeometry(620, 96, 0, Math.PI * 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    fog: false, uniforms: { ...globe.shared, uAt: { value: new THREE.Vector2(-74, 40.7) }, uLight: { value: new THREE.Vector4(0, 0, 0, 1) }, uSunlight: { value: new THREE.Color("#ffffff") }, uBase: { value: scene.background }, uHaze: dome.material.uniforms.uHaze },
+    vertexShader: "varying vec2 p; void main(){ p = position.xz; vec4 w = modelMatrix * vec4(position, 1.); w.y -= dot(p, p) * .00026; gl_Position = projectionMatrix * viewMatrix * w; }",
+    fragmentShader: PICTURES + `uniform vec2 uAt; uniform vec4 uLight; uniform vec3 uSunlight, uBase, uHaze; varying vec2 p;
       void main(){
-        vec2 g = abs(fract(p / 6. - .5) - .5) / fwidth(p / 6.);
-        float line = 1. - min(min(g.x, g.y), 1.), d = length(p), fade = smoothstep(150., 30., d);
-        float ring = exp(-pow((d - mod(uTime * 16., 170.)) / 2.2, 2.)) * .5;
-        gl_FragColor = vec4(.16, .42, .78, (line * .11 + ring * (.22 + line * .8)) * fade);
+        float r = length(p); vec2 ll = uAt + vec2(p.x / cos(radians(uAt.y)), -p.y) * .062;
+        measure(ll); vec3 land = groundAt(ll); float sea = gSea;      // with the snow and the plants of the chosen month
+        vec3 glow = cityGlow(ll);
+        vec3 dark = vec3(.004, .01, .028) + land * vec3(.05, .085, .19) + lights(ll) * .85 + glow * vec3(1., .5, .18) * .16;
+        vec3 c = mix(dark, mix(land * 1.5, vec3(.008, .035, .09), sea) * uSunlight, uLight.x);
+        vec2 q = uAt + vec2(p.x, -p.y) * .034 + vec2(uTime * .012, 0.); float k = cloudAt(q) * .55 + .75 * smoothstep(.42, .8, texture2D(tCloud, q * vec2(.05, .08)).r * .65 + texture2D(tCloud, q * vec2(.13, .2)).r * .35) * uLight.w;
+        float relief = texture2D(tCloud, q * vec2(.05, .08)).r - texture2D(tCloud, (q + vec2(.12, .1)) * vec2(.05, .08)).r;
+        c = mix(c, mix(vec3(.035, .06, .125) * (.8 + 2.2 * relief) + glow * vec3(.4, .22, .09), uSunlight * (.66 + .65 * relief), uLight.x), clamp(k, 0., 1.) * .8) + vec3(.7, .8, 1.) * uFlash * k * .4;
+        gl_FragColor = vec4(mix(c, uBase + uHaze * 1.25, smoothstep(120., 600., r) * .96), 1.);
       }` }));
-  floor.position.y = -1.3;
-  scene.add(floor);
+  below.position.y = -26; below.renderOrder = -5; below.layers.enable(1); scene.add(below);
 
-  // ---------- states: thin slabs with bright edges ----------
-  const land = new THREE.Group(), edge = new THREE.LineBasicMaterial({ color: "#4f86c6", transparent: true, opacity: 0.75 });
-  const side = new THREE.MeshBasicMaterial({ color: "#143a68" });
-  for (const s of states) for (const ring of s.rings) {
-    const pts = ring.map(([lng, lat]) => new THREE.Vector2(...project(lat, lng)));
-    const slab = new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: 0.7, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, -0.7, 0);
-    const m = new THREE.Mesh(slab, [new THREE.MeshStandardMaterial({ color: "#121924", roughness: 0.85, envMapIntensity: 0.25 }), side]);
-    m.userData.name = s.name;
-    land.add(m);
-    scene.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p.x, 0.03, -p.y))), edge));
-  }
-  scene.add(land);
-
-  // ---------- past accidents ----------
-  const uniforms = {
-    uRise: { value: calm ? 2 : 0 },                     // 0 to 2: columns grow from the west coast to the east coast
-    uFocus: { value: new THREE.Vector3(0, 0, 0) },      // x, z of the road scene, and how much room to clear around it
-    uDir: { value: new THREE.Vector2(0, 1) },           // direction from the road scene to the camera
-    uWave: { value: new THREE.Vector3(0, 0, 99) },      // x, z of the last crash, and seconds since it happened
-  };
-  const columns = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 1, 0.4).translate(0, 0.5, 0), new THREE.ShaderMaterial({
-    uniforms,
-    vertexShader: `uniform float uRise; uniform vec2 uDir; uniform vec3 uFocus, uWave; varying vec3 vTint; varying float vUp, vGlow, vSide, vOpen;
-      void main(){
-        vec3 base = instanceMatrix[3].xyz; float h = instanceMatrix[1][1];
-        h *= smoothstep(0., 1., uRise - (base.x + 40.) / 80.);
-        // nothing tall on the road scene, or between it and the camera
-        vOpen = smoothstep(10.5, 14.5, distance(base.xz, uFocus.xy)) * (1. - .94 * smoothstep(2., 8., dot(base.xz - uFocus.xy, uDir)));
-        vOpen = mix(1., vOpen, uFocus.z); h *= vOpen;
-        float d = distance(base.xz, uWave.xy);
-        vGlow = exp(-pow((d - uWave.z * 24.) / 2.4, 2.)) * exp(-uWave.z * .75);
-        h += vGlow * 3.2 * vOpen; vTint = instanceColor; vUp = position.y; vSide = abs(normal.x) > .5 ? .72 : 1.;
-        gl_Position = projectionMatrix * viewMatrix * vec4(base + vec3(position.x, position.y * max(h, .015), position.z), 1.);
-      }`,
-    fragmentShader: `uniform vec3 uFocus; varying vec3 vTint; varying float vUp, vGlow, vSide, vOpen;
-      void main(){ gl_FragColor = vec4(vTint * vSide * (.15 + .95 * pow(max(vUp, 0.), 1.7)) * mix(1., .2 + .25 * vOpen, uFocus.z) + vec3(.75, .9, 1.) * vGlow * (.45 + .55 * vOpen), 1.); }`,
-  }), history.length);
-  columns.frustumCulled = false;
-  const M = new THREE.Matrix4(), tint = new THREE.Color();
-  const logMax = Math.log10(Math.max(...history.map(h => h[2])));
-  history.forEach(([lat, lng, count, mean], i) => {
-    const [x, y] = project(lat, lng);
-    const h = 0.15 + 6.2 * ((Math.log10(count) - 1.3) / (logMax - 1.3)) ** 2.2;
-    columns.setMatrixAt(i, M.makeScale(1, h, 1).setPosition(x, 0, -y));
-    const k = Math.min(0.999, Math.max(0, (mean - 2) / 0.6)) * (RAMP.length - 1);
-    columns.setColorAt(i, tint.copy(RAMP[Math.floor(k)]).lerp(RAMP[Math.ceil(k)], k % 1));
-  });
-  scene.add(columns);
-
-  // the scene is drawn once into `picture`, then glow and film are added in a single step
-  const picture = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
-  const bloom = new Glow(new THREE.Vector2(4, 4), 0.42, 0.55, 0.62), film = new THREE.ShaderMaterial(FILM), quad = new FullScreenQuad(film);
-  function draw() {
+  // the scene is drawn once into a picture, then glow and film are added in a single step
+  const road = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: weak ? 0 : 4 }), above = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });      // the Earth needs no costly edge smoothing
+  const bloom = new Glow(new THREE.Vector2(4, 4), 0.42, 0.55, 0.62), film = new THREE.ShaderMaterial(FILM), quad = new FullScreenQuad(film); film.uniforms.tCloud.value = assets.earth.us_clouds;
+  function draw(scene, camera) {
+    const picture = scene === globe.scene ? above : road; film.uniforms.uSmooth.value = picture.samples ? 0 : 1;
     renderer.setRenderTarget(picture); renderer.render(scene, camera);
     film.uniforms.tDiffuse.value = picture.texture; film.uniforms.tGlow.value = bloom.from(renderer, picture.texture);
     renderer.setRenderTarget(null); quad.render(renderer);
   }
 
   // ---------- camera ----------
-  const cam = { fly: null, touched: false, shake: 0, wide: true, panel: false, ox: null, oy: 0, waiting: [], near: 0, blur: 0 };
-  function overview() {
-    const w = cam.wide && cam.panel ? box.clientWidth - 350 : box.clientWidth, h = box.clientHeight;
-    const far = 43 / (Math.tan(21 * Math.PI / 180) * Math.min(w / h, 1.7));
-    return cam.panel ? { to: new THREE.Vector3(0, far * 0.62, 2 + far * 0.78), look: new THREE.Vector3(0, 0, 2) }
-      : { to: new THREE.Vector3(0, far * 0.46, 2 + far * 1.06), look: new THREE.Vector3(0, 0, 2) };                  // lower for the opening
-  }
+  const cam = { fly: null, touched: false, shake: 0, wide: true, low: 0, side: 0, right: 0, waiting: [], blur: 0, dive: 0, space: true, drive: null, street: false };      // low, side, right: parts of the picture covered by the report card and the 24-hour dial; space: the Earth is shown; drive: moves the camera itself in the street view
   function fly(to, look, seconds = 1.6) {
     cam.fly = { k: 0, seconds, from: camera.position.clone(), to, look0: controls.target.clone(), look };
-    controls.autoRotate = false;
   }
-  controls.addEventListener("start", () => { cam.fly = null; cam.touched = true; controls.autoRotate = false; });
-
-  // moves the middle of the scene: left of the panel, or up and to the right of the opening title
-  function applyView() {
-    const w = box.clientWidth, h = box.clientHeight, ax = Math.abs(cam.ox), ay = Math.abs(cam.oy);
-    camera.aspect = (w + ax) / (h + ay);
-    camera.setViewOffset(w + ax, h + ay, Math.max(0, cam.ox), Math.max(0, cam.oy), w, h);
-  }
-  const wanted = () => cam.panel ? [cam.wide ? 330 : 0, 0] : cam.wide ? [-box.clientWidth * 0.14, box.clientHeight * 0.2] : [0, box.clientHeight * 0.25];
+  controls.addEventListener("start", () => { cam.fly = null; cam.touched = true; });
 
   // if the computer is slow, give up some sharpness first, then update shadows less often, then drop wet reflections
   const speed = { sum: 0, n: 0, level: 0, wait: 3, last: performance.now(), simpler: [] };
   function resize() {
     const w = box.clientWidth, h = box.clientHeight;
-    sharp = Math.min(devicePixelRatio, limit, Math.sqrt(1.7e6 / (w * h))) * (speed.level ? 0.75 : 1); renderer.setPixelRatio(sharp);
-    renderer.setSize(w, h); picture.setSize(Math.round(w * sharp), Math.round(h * sharp)); bloom.setSize(w * sharp * 0.6, h * sharp * 0.6); labels.setSize(w, h); film.uniforms.uShape.value = w / h;
-    cam.wide = w > 860; [cam.ox, cam.oy] = wanted(); applyView();
-    if (!cam.touched && !cam.fly) { const o = overview(); camera.position.copy(o.to); controls.target.copy(o.look); }
+    sharp = Math.min(devicePixelRatio, limit, Math.sqrt((weak ? 1.1e6 : 1.7e6) / (w * h))) * (speed.level ? 0.75 : 1); renderer.setPixelRatio(sharp);
+    renderer.setSize(w, h); for (const p of [road, above]) p.setSize(Math.round(w * sharp), Math.round(h * sharp)); { const k = weak ? 0.42 : 0.55; bloom.setSize(w * sharp * k, h * sharp * k); } labels.setSize(w, h); film.uniforms.uShape.value = w / h;
+    globe.pixels(h * sharp / (2 * Math.tan(18 * Math.PI / 180)));
+    room();
+  }
+  function room() {                                       // the picture is centred on the free space between the report card (left) and the 24-hour dial (right); on a phone the card is at the bottom
+    const w = box.clientWidth, h = box.clientHeight, card = document.getElementById("panel"), dial = document.getElementById("dial");
+    cam.wide = w > 860;
+    if (cam.street) cam.low = cam.side = cam.right = 0;   // in the street view the card is put away and the whole picture is yours
+    else if (cam.wide) { cam.low = 0; cam.side = card ? card.offsetLeft + card.offsetWidth : 0; cam.right = cam.space && dial && dial.offsetWidth ? w - dial.offsetLeft : 0; }
+    else { cam.low = card ? Math.max(0, h - card.offsetTop) + 8 : 0; cam.side = cam.right = 0; }
+    const shift = (cam.side - cam.right) / 2, W = w + 2 * Math.abs(shift), H = h + cam.low;
+    camera.aspect = W / H; camera.setViewOffset(W, H, shift < 0 ? -2 * shift : 0, cam.low * (cam.wide ? 0.36 : 0.7), w, h); globe.resize(w, h, { low: cam.low, shift: shift * 0.6, side: cam.side, right: cam.right });
   }
   new ResizeObserver(resize).observe(box); resize();
+  for (const id of ["panel", "dial"]) { const e = document.getElementById(id); if (e) new ResizeObserver(room).observe(e); }
 
   function watch() {
     const now = performance.now(), ms = now - speed.last; speed.last = now; if (ms > 200 || document.hidden) return;
@@ -220,54 +206,67 @@ export function createWorld(box, states, history, assets) {
     speed.level++; speed.wait = 2;
     if (speed.level === 1) { resize(); } else if (speed.level === 2) renderer.shadowMap.autoUpdate = false; else speed.simpler.forEach(f => f());
   }
-  const light = { mix: new THREE.Vector4(1, 0, 0, 0), tint: new THREE.Color("#33404f"), bloom: 0.62, dir: new THREE.Vector3(0.5, 1, 0.6), first: true };
+  const light = { mix: new THREE.Vector4(1, 0, 0, 0), tint: new THREE.Color("#33404f"), bloom: 0.62, haze: new THREE.Color(), land: new THREE.Vector4(0, 0, 0, 0.6), sun: new THREE.Color("#ffffff"), dir: new THREE.Vector3(0.5, 1, 0.6), first: true };
 
-  let frames = 0;
+  let frames = 0; const shade = new THREE.Color();
   const parts = [], clock = new THREE.Clock(), jolt = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   renderer.setAnimationLoop(() => {
-    if (cam.hold) return;
+    if (!document.body.classList.contains("ready")) { clock.getDelta(); return; }
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
-    if (speed.level > 1) renderer.shadowMap.needsUpdate = ++frames % 3 === 0;
-    watch(); floor.material.uniforms.uTime.value = calm ? 0 : t; film.uniforms.uTime.value = calm ? 0 : t;
-    const soft = calm ? 1 : Math.min(1, dt * 3), d = dome.material.uniforms; d.uMix.value.lerp(light.mix, soft); d.uTint.value.lerp(light.tint, soft); d.uShow.value = cam.near; bloom.threshold += (light.bloom - bloom.threshold) * soft;
+    if (!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate = ++frames % 3 === 0;
+    watch(); film.uniforms.uTime.value = calm ? 0 : t;
+    const soft = calm ? 1 : Math.min(1, dt * 3), d = dome.material.uniforms, space = cam.space, flash = globe.frame(dt, t); film.uniforms.uDive.value = space ? globe.state.warp : cam.dive; bloom.threshold += ((space ? 0.55 : light.bloom) - bloom.threshold) * (cam.cut ? 1 : soft); bloom.strength = space ? 0.62 : 0.42; cam.cut = false;
+    if (space) { film.uniforms.uBlur.value = 0; draw(globe.scene, globe.camera); globe.labels.render(globe.scene, globe.camera); return; }
+    d.uMix.value.lerp(light.mix, soft); d.uTint.value.lerp(light.tint, soft); d.uHaze.value.lerp(light.haze, soft); if (cam.street) scene.fog.color.copy(horizon(d.uLow.value)); below.material.uniforms.uLight.value.lerp(light.land, soft); below.material.uniforms.uSunlight.value.lerp(light.sun, soft);
     film.uniforms.uBlur.value += (cam.blur - film.uniforms.uBlur.value) * soft;
     sun.position.copy(sun.target.position).addScaledVector(light.dir, 28); stars.visible = stars.material.opacity > 0.1;
     if (!calm) stars.rotation.y = t * 0.004;
-    uniforms.uRise.value = Math.min(2, uniforms.uRise.value + dt / 1.5);
-    uniforms.uWave.value.z += dt;
-    const [ox, oy] = wanted();
-    if (Math.abs(ox - cam.ox) + Math.abs(oy - cam.oy) > 0.5) {
-      const k = calm ? 1 : Math.min(1, dt * 3.2);
-      cam.ox += (ox - cam.ox) * k; cam.oy += (oy - cam.oy) * k; applyView();
-    }
-    if (!cam.panel && !cam.touched && !calm) {             // slow sway behind the opening title
-      const o = overview();
-      camera.position.copy(o.to).sub(o.look).applyAxisAngle(UP, Math.sin(t * 0.16) * 0.24).add(o.look);
-    }
-    if (cam.fly) {
+    if (cam.drive) { cam.fly = null; cam.drive(dt, t); }
+    else if (cam.fly) {
       const f = cam.fly; f.k = calm ? 1 : Math.min(1, f.k + dt / f.seconds);
       camera.position.lerpVectors(f.from, f.to, ease(f.k)); controls.target.lerpVectors(f.look0, f.look, ease(f.k));
       if (f.k === 1) cam.fly = null;
     }
     if (!cam.fly) cam.waiting.splice(0).forEach(done => done());
     for (const p of parts) p(dt, t);
-    controls.update();
+    if (!cam.drive) controls.update();
     cam.shake = Math.max(0, cam.shake - dt * 1.6);
-    jolt.randomDirection().multiplyScalar(calm ? 0 : cam.shake * 0.35);
-    camera.position.add(jolt); draw(); labels.render(scene, camera); camera.position.sub(jolt);
+    jolt.randomDirection().multiplyScalar(calm ? 0 : cam.shake * (cam.drive ? 0.05 : 0.35));      // standing at the roadside, the ground shakes only a little
+    camera.position.add(jolt); draw(scene, camera); labels.render(scene, camera); camera.position.sub(jolt);
   });
 
+  const tiny = new THREE.WebGLRenderTarget(320, 200, { type: THREE.HalfFloatType, samples: road.samples }), eye = new THREE.PerspectiveCamera(50, 1.6, 0.1, 900); eye.position.set(-2, 4, 10); eye.lookAt(0, 1, 0); eye.updateMatrixWorld();
+
+  // the veil hides the cut between the two scenes
+  const veil = (to, seconds) => new Promise(done => { const u = film.uniforms.uVeil, from = u.value, t0 = performance.now(); (function k() { const x = Math.min(1, (performance.now() - t0) / (calm ? 1 : seconds * 1000)); u.value = from + (to - from) * x; if (x < 1) requestAnimationFrame(k); else done(); })(); });
+  function show(space) { cam.space = space; cam.cut = true; globe.setActive(space); controls.enabled = !space && !cam.drive; labels.domElement.style.visibility = space ? "hidden" : ""; room(); }
+  show(true);
+
   return {
-    THREE, scene, camera, controls, land, columns, uniforms, cam, sky, sun, stars, canvas: renderer.domElement, labels: labels.domElement,
-    onFrame: f => parts.push(f), fly, overview,
+    THREE, scene, camera, controls, globe, cam, sky, sun, stars, canvas: renderer.domElement, labels: labels.domElement, veil, show,
+    setAir(color) { film.uniforms.uAir.value.set(color); }, landAt(lat, lng) { below.material.uniforms.uAt.value.set(lng, lat); },
+    street(on, haze = 0.03) {                             // standing at the roadside: a wider lens, the land far below is not needed, and the air hides the end of the road
+      cam.street = on; below.visible = !on; scene.fog.density = on ? haze : 0.0026; camera.fov = on ? 60 : 42; controls.enabled = !on && !cam.space; dome.material.uniforms.uStreet.value = on ? 1 : 0; if (!on) scene.fog.color.copy(scene.background); room();
+    },
+    onFrame: f => parts.push(f), fly,
     arrived: () => new Promise(done => { cam.waiting.push(done); }),      // resolves when the camera has stopped flying
-    showPanel() { cam.panel = true; }, simpler: f => speed.simpler.push(f), level: () => speed.level,
-    // prepares every material during loading, so the first crash does not freeze: compile first, then really draw the road once per weather
-    hold(on) { cam.hold = on; clock.getDelta(); },
-    async compile() { renderer.setRenderTarget(picture); const ready = renderer.compileAsync(scene, camera); renderer.setRenderTarget(null); await ready; },
-    look(from, at) {
-      const c = new THREE.PerspectiveCamera(50, 1.6, 0.1, 900), size = [picture.width, picture.height]; c.position.copy(from); c.lookAt(at); c.updateMatrixWorld();
-      picture.setSize(320, 200); renderer.setRenderTarget(picture); renderer.render(scene, c); renderer.setRenderTarget(null); picture.setSize(...size);
+    simpler: f => speed.simpler.push(f), level: () => speed.level,
+    // prepares every material before it is needed: compile first, then really draw the road once per weather
+    async compile(space) {                                // never waits more than 8 seconds: Three.js stops checking if a material is removed meanwhile
+      renderer.setRenderTarget(space ? above : road); const ready = space ? renderer.compileAsync(globe.scene, globe.camera) : renderer.compileAsync(scene, camera); renderer.setRenderTarget(null);
+      await Promise.race([ready, new Promise(done => setTimeout(done, 8000))]);
+    },
+    async first(list) { for (const t of list) { renderer.initTexture(t); await new Promise(requestAnimationFrame); } globe.frame(0, 0); draw(globe.scene, globe.camera); },      // sends the big pictures to the graphics card one by one, then draws once behind the loading page
+    look() { eye.layers.enableAll(); renderer.setRenderTarget(tiny); renderer.render(scene, eye); renderer.setRenderTarget(null); },
+    // a graphics card finishes a material only when it is drawn for the first time, so draw one object of each kind, a few per frame: many tiny pauses instead of one long one
+    async warm() {
+      const seen = new Set(), first = []; eye.layers.set(29);
+      scene.traverseVisible(o => { if (o.isLight) o.layers.enable(29); if (!o.material || !o.geometry) return; const kind = [o.type, o.castShadow, Object.keys(o.geometry.attributes), [].concat(o.material).map(m => m.uuid)].join(); if (!seen.has(kind)) { seen.add(kind); first.push(o); } });
+      for (let i = 0; i < first.length; i += 2) {
+        const few = first.slice(i, i + 2).map(o => [o, o.frustumCulled, o.layers.mask]); for (const [o] of few) { o.frustumCulled = false; o.layers.set(29); }
+        renderer.setRenderTarget(tiny); renderer.render(scene, eye); renderer.setRenderTarget(null); for (const [o, f, m] of few) { o.frustumCulled = f; o.layers.mask = m; }
+        await new Promise(requestAnimationFrame);
+      }
     },
     setLight(hour, weather) {
       const high = Math.cos(((hour - 13) / 24) * 2 * Math.PI), k = Math.max(0, high), clear = weather === "clear";       // high: -1 at 1 am, 1 at 1 pm
@@ -276,6 +275,8 @@ export function createWorld(box, states, history, assets) {
       if (clear) light.mix.set(1 - up, dusk, day, 0); else light.mix.set(0, 0, 0, 1);
       const bright = clear ? 0.2 * (1 - up) + 0.72 * dusk + 0.86 * day : 0.06 + 0.04 * up + 0.72 * { cloudy: 0.85, rain: 0.6, storm: 0.4, snow: 0.85, fog: 0.85 }[weather] * (0.5 * dusk + day); light.tint.set(clear ? (up < 0.5 ? "#7e9cd0" : "#ffffff") : up > 0.5 ? "#eef3fa" : "#8fa6c8").multiplyScalar(bright);
       const name = clear ? (up < 0.5 ? "night" : day > 0.5 ? "day" : "dusk") : up < 0.5 ? "night" : "overcast"; scene.environment = around[name]; scene.environmentIntensity = name === "night" ? 0.75 : clear ? 0.62 : 0.3 + 0.5 * dull;
+      light.land.set(up * (0.25 + 0.75 * day), 0, 0, { clear: 0.25, cloudy: 0.8, rain: 0.95, storm: 1.1, snow: 0.9, fog: 1 }[weather]); light.sun.set(day > 0.5 ? "#fff6e8" : "#ff9c66").multiplyScalar((0.35 + 0.75 * day) * (0.6 + 0.4 * dull));
+      light.haze.setRGB(0.012, 0.055, 0.21).lerp(shade.setRGB(0.62, 0.3, 0.2), dusk).lerp(shade.setRGB(0.3, 0.52, 0.86), day).multiplyScalar(0.35 + 0.65 * dull);
       const turn = ((hour - 13) / 12) * Math.PI * 0.75; light.dir.set(-Math.sin(turn) * 0.85, 0.38 + 0.75 * k, 0.55).normalize(); if (up < 0.5) light.dir.set(-0.45, 0.85, 0.35).normalize();       // east in the morning, west in the evening
       sun.color.set(up < 0.5 ? "#9db8ff" : day > 0.5 ? "#fff4e2" : "#ffb37a"); sun.intensity = up < 0.5 ? 0.55 : (0.5 + 2.7 * (clear ? 1 : dull * 0.45)) * (0.55 + 0.45 * day);
       sky.intensity = up < 0.5 ? 0.45 : 0.5 + 0.75 * k; light.bloom = 0.62 + 0.4 * day; stars.material.opacity = clear ? 0.9 * (1 - up) : 0;

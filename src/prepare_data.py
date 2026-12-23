@@ -22,10 +22,12 @@ df = pd.concat(parts, ignore_index=True); total = len(df)
 df = df.drop_duplicates("key").drop(columns="key").reset_index(drop=True)
 print("rows", total, "-> after removing repeated reports", len(df))
 
-# background layer for the 3D map: real history per 0.5 degree cell
-g = df.assign(y=(df.lat * 2).round() / 2, x=(df.lng * 2).round() / 2).groupby(["y", "x"]).severity.agg(["size", "mean"]).reset_index()
+# background layer for the 3D map and the crash scene: real history per 0.5 degree cell (number, mean severity, share of 1 to 4).
+# src/make_history.py writes the same file on its own
+h = df.assign(y=(df.lat * 2).round() / 2, x=(df.lng * 2).round() / 2)
+g = h.groupby(["y", "x"]).severity.agg(["size", "mean"]).join(pd.crosstab([h.y, h.x], h.severity, normalize="index").reindex(columns=[1, 2, 3, 4], fill_value=0)).reset_index()
 g = g[g["size"] >= 20]
-json.dump([[float(r.y), float(r.x), int(r["size"]), round(float(r["mean"]), 3)] for _, r in g.iterrows()],
+json.dump([[float(r.y), float(r.x), int(r["size"]), round(float(r["mean"]), 3), *(round(float(r[k]), 3) for k in (1, 2, 3, 4))] for _, r in g.iterrows()],
           open(ROOT / "web/data/history.json", "w"), separators=(",", ":"))
 print("map cells", len(g))
 

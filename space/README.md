@@ -23,4 +23,11 @@ client = Client("SPACE_ID")
 client.predict(34.05, -118.24, 6, 4, 17, "clear", "highway", ["junction"], 66, 56, 29.86, 10, 6, 0, api_name="/predict")
 ```
 
+The same situation at every full hour of one day, sent hour by hour as soon as each is ready (about one second each). The hour you give is where the day starts:
+
+```python
+for answer in client.submit(34.05, -118.24, 6, 4, 17, "clear", "highway", ["junction"], 66, 56, 29.86, 10, 6, 0, api_name="/predict_day"):
+    print(answer["hour"], answer["model_a"]["severity"], answer["model_b"]["severity"])
+```
+
 For study only. Do not use it for real safety decisions. Trained on US Accidents (2016 to 2023), Moosavi et al., CC BY-NC-SA 4.0.

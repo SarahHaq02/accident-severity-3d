@@ -1,13 +1,21 @@
 // Loads the 3D models and photos once, and shares them with the rest of the scene. Sources: assets/CREDITS.md
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { loadSpace } from "./space.js";
 
 const PHOTOS = { asphalt: 1, asphalt_n: 0, grass: 1, grass_n: 0, snow: 1, snow_n: 0 };        // 1: colour picture, 0: surface bumps
 export const SKIES = ["night", "dusk", "day", "overcast"];
+const EARTH = ["us_night", "us_day", "us_clouds", "world_night", "world_day", "world_clouds", "world_glow", "us_relief", "seasons"];      // us_relief and seasons hold numbers, not colours
 
 export async function loadAssets(onProgress) {
   const files = new THREE.LoadingManager(undefined, (_, done, all) => onProgress(done / all));
-  const gltf = new GLTFLoader(files), pic = new THREE.TextureLoader(files);
+  const gltf = new GLTFLoader(files), pic = { async loadAsync(url) {      // the browser decodes these pictures beside the page, so the loading line keeps moving
+    files.itemStart(url);
+    try {
+      const answer = await fetch(url); if (!answer.ok) throw new Error(`${url} is missing`);
+      const t = new THREE.Texture(await createImageBitmap(await answer.blob(), { imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" })); t.flipY = false; t.needsUpdate = true; return t;
+    } finally { files.itemEnd(url); }
+  } };
   const parts = async f => Object.fromEntries((await gltf.loadAsync(`assets/${f}.glb`)).scene.children.map(c => [c.name, c]));
   const photo = async (name, colour) => {
     const t = await pic.loadAsync(`assets/tex/${name}.webp`);
@@ -19,9 +27,16 @@ export async function loadAssets(onProgress) {
     t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping;
     return [name, t];
   };
-  const [cars, props, photos, skies] = await Promise.all([parts("vehicles"), parts("props"),
-    Promise.all(Object.entries(PHOTOS).map(([n, c]) => photo(n, c))), Promise.all(SKIES.map(sky))]);
-  return { cars, props, tex: Object.fromEntries(photos), sky: Object.fromEntries(skies) };
+  const land = async name => {
+    const t = await pic.loadAsync(`assets/earth/${name}.webp`);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = name === "us_night" ? 4 : name.startsWith("us") ? 2 : 1; if (!/clouds|relief|seasons/.test(name)) t.colorSpace = THREE.SRGBColorSpace;
+    if (name === "seasons") { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }      // twelve months side by side: mipmaps would mix them
+    if (name === "us_clouds") t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;      // also used as noise far outside its edges: mirrored, it has no seams
+    return [name, t];
+  };
+  const [cars, props, photos, skies, earth, space] = await Promise.all([parts("vehicles"), parts("props"),
+    Promise.all(Object.entries(PHOTOS).map(([n, c]) => photo(n, c))), Promise.all(SKIES.map(sky)), Promise.all(EARTH.map(land)), loadSpace(url => pic.loadAsync(url))]);
+  return { cars, props, tex: Object.fromEntries(photos), sky: Object.fromEntries(skies), earth: Object.fromEntries(earth), space };
 }
 
 // soft round spot: lights, sparks
