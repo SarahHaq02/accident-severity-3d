@@ -51,11 +51,12 @@ export async function createMap(box, { states, real, assets, onPick, onHover, on
   const turnTo = async job => { while (view.moving) await view.moving; view.moving = job().finally(() => { view.moving = null; }); return view.moving; };
   const dive = under => turnTo(async () => {              // under: what to show instead of the whole road, set up behind the clouds
     if (view.down) return;
-    await (prepared ||= prepare());
+    world.hurry(); await (prepared ||= prepare());      // the road is wanted now: whatever is not prepared yet is prepared at full speed
     sound.play("whoosh", 0.45, 0, 0.7); onView("fall"); onHover(null);
     const fall = globe.move({ lat: place.lat - 0.2, lng: place.lng, dist: 7, tilt: 20, warp: 1 }, 1.7, k => k * k * (3 - 2 * k) * k); await wait(calm ? 0 : 1250); await world.veil(1, 0.42); await fall;
     view.down = true; world.show(false); cam.dive = calm ? 0 : 0.8; sound.scene({ close: true });
     if (under) under(); else { const s = seat(); camera.position.set(0, 74, 46); controls.target.set(0, 0, 0); world.fly(s.to, s.look, 1.7); onView("road"); }
+    await world.settle();
     const still = setInterval(() => { cam.dive = Math.max(0, cam.dive - 0.05); if (!cam.dive) clearInterval(still); }, 30);
     await world.veil(0, 0.55); if (!under) await world.arrived();
   });
@@ -78,7 +79,11 @@ export async function createMap(box, { states, real, assets, onPick, onHover, on
     preparing = true;
     try {
       // every kind of object once (also cacti, rocks and towers), so nothing has to be prepared later
-      road.set({ name: "New York", road: "local", flags: "crossing,stop,railway,junction,station,amenity,give_way,no_exit,roundabout,traffic_calming,bump,traffic_signal", land: { kind: "desert", city: true, snow: 0, rest: 0 } }); road.root.visible = true; road.rehearse(); road.set({ weather: "storm", dark: 1 }); await world.compile(); await world.warm();
+      // in small steps with a frame between them, so the Earth keeps turning smoothly meanwhile
+      const frame = async () => { await new Promise(requestAnimationFrame); await world.quiet(); };
+      await road.bend(frame); await frame();
+      road.set({ name: "New York", road: "local", flags: "crossing,stop,railway,junction,station,amenity,give_way,no_exit,roundabout,traffic_calming,bump,traffic_signal", land: { kind: "desert", city: true, snow: 0, rest: 0 } }); await frame();
+      road.root.visible = true; road.rehearse(); await frame(); road.set({ weather: "storm", dark: 1 }); await frame(); await world.compile(); await world.warm();
       for (const weather of ["storm", "snow", "fog", "clear"]) { road.set({ weather, dark: weather === "clear" ? 0 : 1 }); world.look(); await wait(60); }
     } finally { preparing = false; }
     road.reset(); apply();
@@ -117,7 +122,7 @@ export async function createMap(box, { states, real, assets, onPick, onHover, on
         eye.start(spot, { x: info.x, y: 0.22, z: info.z }, calm ? 0.01 : again ? 1.4 : 2.6); onStory(""); onView("street");
       };
       if (!view.down) await dive(under);
-      else await turnTo(async () => { sound.play("whoosh", 0.35); await world.veil(1, 0.35); if (id === view.crash) under(); await world.veil(0, 0.6); });
+      else await turnTo(async () => { sound.play("whoosh", 0.35); await world.veil(1, 0.35); if (id === view.crash) { under(); await world.settle(); } await world.veil(0, 0.6); });
       if (id !== view.crash || !hit) return null;
       await hit; if (id !== view.crash) return null;
       const info = view.info; await wait(calm ? 0 : Math.max(2600, info.hold)); if (id !== view.crash) return null;

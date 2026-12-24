@@ -2,10 +2,10 @@
 import * as THREE from "three";
 import { calm } from "./geo.js";
 import { dot, puff } from "./assets.js";
-import { DAMAGE, flashers, lights, makeCar } from "./cars.js";
+import { DAMAGE, bend, flashers, lights, makeCar } from "./cars.js";
 import { makeTrain } from "./nearby.js";
 import { STEP, Sim, corners, speed } from "./physics.js";
-import { SIZE, pickScene, plan, story } from "./scenes.js";
+import { SIZE, pickScene, plan, replay, story } from "./scenes.js";
 
 const EDGE = 4.2, SPARKS = 320, BITS = 150, MARKS = 1100, SPIN = new THREE.Euler();
 const mix = (a, b, k) => a + (b - a) * k, rnd = (a, b) => a + Math.random() * (b - a);
@@ -115,6 +115,23 @@ export function createCrash(top, library, tree, events) {
     medic.visible = train.visible = false; medic.position.x = -5.3; beacon.intensity = boom.intensity = flash.material.opacity = 0; tree.rotation.x = 0; marks.count = nextMark = 0;
     sparks.forEach(s => { s.life = 0.001; }); bit.forEach(b => { b.p.y = -9; b.on = false; }); [...smoke, ...dust].forEach(s => { s.material.opacity = 0; s.userData.life = 0; }); effects(0, 0.01, 0);
   }
+  // finding a good accident takes up to 90 tries of the physics, too long for one frame. A helper thread (planner.js) searches as soon as the road and the weather are known,
+  // so the accident is ready when it is asked for; without the helper it is searched for then
+  const found = new Map(); let wanted = null, asked = null, helper = null;      // wanted: the latest conditions; asked: what the helper works on now
+  function choose(c) {
+    const flags = new Set(c.flags.split(",").filter(Boolean)), id = pickScene({ ...c, flags });
+    return { id, flags, key: [id, c.road, c.half, [...flags].sort().join()].join("|"), want: { road: c.road, half: c.half, flags } };
+  }
+  function ahead(c) {
+    if (c) wanted = c; if (!helper || asked || !wanted) return;
+    const { id, key, want } = choose(wanted); if (found.has(key)) return;
+    asked = key; helper.postMessage({ key, id, want });
+  }
+  try {
+    helper = new Worker(new URL("./planner.js", import.meta.url), { type: "module" });
+    helper.onmessage = ({ data }) => { asked = null; if (data.seed !== undefined) { found.set(data.key, data); if (found.size > 12) found.delete(found.keys().next().value); } ahead(); };
+    helper.onerror = () => { helper = null; asked = null; };
+  } catch (e) { helper = null; }
   function spawn(kind, paint) {
     const car = makeCar(library, kind, paint, { crumples: true }), warn = flashers(car, "hazard"); car.rotation.order = "YXZ"; car.traverse(o => o.layers.enable(1)); actors.add(car); return { car, warn, dent: [0, 0, 0, 0], y: 0, up: 0, tilt: 0, ax: 0, spray: 0, last: null };
   }
@@ -136,7 +153,9 @@ export function createCrash(top, library, tree, events) {
       return { x: (show.lo + show.hi) / 2, y: 0.18, z: show.first.z };
     },
     prepare(c, lanes) {                                    // chooses and calculates the accident
-      clear(); now = c; const flags = new Set(c.flags.split(",").filter(Boolean)), id = pickScene({ ...c, flags }); show = plan(id, { road: c.road, half: c.half, flags }); show.help = parking(show, lanes); [show.lo, show.hi] = span(show.bodies); st.mode = "clearing";
+      clear(); now = c; const { id, flags, key, want } = choose(c), ready = found.get(key); found.delete(key);
+      show = (ready && replay(id, want, ready.seed, ready.wide)) || plan(id, want); show.help = parking(show, lanes); [show.lo, show.hi] = span(show.bodies); st.mode = "clearing";
+      ahead(c);                                            // the next accident here is searched for at once: a new one each time
       marks.material.color.set(c.weather === "snow" ? "#59646f" : "#0a0a0a"); marks.material.opacity = c.weather === "snow" ? 0.55 : ["rain", "storm"].includes(c.weather) ? 0.28 : 0.5;
       return { id, text: story(id, { flags, dark: c.dark }), x: show.first.x, z: show.first.z, end: id === "roll" ? (show.first.x + show.bodies[0].x) / 2 : show.first.x, first: show.first.t, hold: Math.min(3600, Math.max(id === "roll" ? 2900 : 0, 1300 + (show.last - show.first.t) * 1800)) };
     },
@@ -152,7 +171,7 @@ export function createCrash(top, library, tree, events) {
         st.lead -= real; if (st.lead <= 0) { st.lead = 0; st.mode = "running"; } place(); draw(real, t); effects(real, real, t);
       } else if (st.mode === "running") { st.slow += (st.hit ? 0 : 1) * (st.want - st.slow) * Math.min(1, real * 1.5); const dt = real * st.slow; st.left += dt; while (st.left >= STEP) { st.left -= STEP; advance(); } draw(real, t); effects(real, dt, t); }
     },
-    normal() { st.want = 1; }, help() { st.medic = 0; },
+    normal() { st.want = 1; }, help() { st.medic = 0; }, ahead, bend: pause => bend(library, Object.keys(SIZE), pause),
     rehearse() {                                           // everything visible once, while the page loads
       now = { weather: "clear", dark: 0.5 }; Object.keys(SIZE).forEach((k, i) => { const { car } = spawn(k, "#2f6fc4"); car.position.set(i * 1.3 - 2, 0, 0.4); car.userData.damaged.forEach(m => m.morphTargetInfluences.fill(0.5)); }); medic.visible = train.visible = true; train.position.set(2.2, 0, 0); burst(0, 0, 2, ["#ffffff"]); mark(0, 0, 1, 0); puffAt(0, 0, 1, 0, 0); effects(0, 0.02, 0);
     },

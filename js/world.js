@@ -76,6 +76,7 @@ export function createWorld(box, { states, real, assets, onPick, onHover }) {
   let sharp = 1, limit = 1.5;
   // chips inside the processor are about five times slower than a graphics card, so they get fewer pixels and cheaper edges from the start
   const gl = renderer.getContext(), chip = gl.getExtension("WEBGL_debug_renderer_info"), weak = /intel|uhd|iris|basic render|swiftshader|llvmpipe|radeon\(tm\) graphics|vega|adreno|mali|powervr/i.test(chip ? gl.getParameter(chip.UNMASKED_RENDERER_WEBGL) : "");
+  renderer.debug.checkShaderErrors = false;              // checking every new program for mistakes makes the page wait for the graphics card; the shaders are tested
   renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.08;
   renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = !weak; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   box.append(renderer.domElement);
@@ -171,7 +172,7 @@ export function createWorld(box, { states, real, assets, onPick, onHover }) {
   }
 
   // ---------- camera ----------
-  const cam = { fly: null, touched: false, shake: 0, wide: true, low: 0, side: 0, right: 0, waiting: [], blur: 0, dive: 0, space: true, drive: null, street: false };      // low, side, right: parts of the picture covered by the report card and the 24-hour dial; space: the Earth is shown; drive: moves the camera itself in the street view
+  const cam = { fly: null, touched: false, shake: 0, wide: true, low: 0, side: 0, right: 0, waiting: [], blur: 0, dive: 0, space: true, drive: null, street: false, hold: false, hurry: false };      // low, side, right: parts of the picture covered by the report card and the 24-hour dial; space: the Earth is shown; drive: moves the camera itself in the street view; hold: the road is not drawn yet
   function fly(to, look, seconds = 1.6) {
     cam.fly = { k: 0, seconds, from: camera.position.clone(), to, look0: controls.target.clone(), look };
   }
@@ -215,7 +216,7 @@ export function createWorld(box, { states, real, assets, onPick, onHover }) {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
     if (!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate = ++frames % 3 === 0;
     watch(); film.uniforms.uTime.value = calm ? 0 : t;
-    const soft = calm ? 1 : Math.min(1, dt * 3), d = dome.material.uniforms, space = cam.space, flash = globe.frame(dt, t); film.uniforms.uDive.value = space ? globe.state.warp : cam.dive; bloom.threshold += ((space ? 0.55 : light.bloom) - bloom.threshold) * (cam.cut ? 1 : soft); bloom.strength = space ? 0.62 : 0.42; cam.cut = false;
+    const soft = calm ? 1 : Math.min(1, dt * 3), d = dome.material.uniforms, space = cam.space || cam.hold, flash = globe.frame(dt, t); film.uniforms.uDive.value = space ? globe.state.warp : cam.dive; bloom.threshold += ((space ? 0.55 : light.bloom) - bloom.threshold) * (cam.cut ? 1 : soft); bloom.strength = space ? 0.62 : 0.42; cam.cut = false;
     if (space) { film.uniforms.uBlur.value = 0; draw(globe.scene, globe.camera); globe.labels.render(globe.scene, globe.camera); return; }
     d.uMix.value.lerp(light.mix, soft); d.uTint.value.lerp(light.tint, soft); d.uHaze.value.lerp(light.haze, soft); if (cam.street) scene.fog.color.copy(horizon(d.uLow.value)); below.material.uniforms.uLight.value.lerp(light.land, soft); below.material.uniforms.uSunlight.value.lerp(light.sun, soft);
     film.uniforms.uBlur.value += (cam.blur - film.uniforms.uBlur.value) * soft;
@@ -235,6 +236,12 @@ export function createWorld(box, { states, real, assets, onPick, onHover }) {
     camera.position.add(jolt); draw(scene, camera); labels.render(scene, camera); camera.position.sub(jolt);
   });
 
+  // background work waits while someone drags, zooms or uses the keys, so the globe follows them smoothly
+  let touched = 0; const touch = () => { touched = performance.now(); };
+  for (const e of ["pointerdown", "wheel", "keydown", "touchmove"]) addEventListener(e, touch, { passive: true, capture: true }); addEventListener("pointermove", e => { if (e.buttons) touch(); }, { passive: true, capture: true });
+  const quiet = async () => { while (!cam.hurry && performance.now() - touched < 700) await new Promise(done => setTimeout(done, 120)); };
+  // what decides which program the graphics card needs for an object: its materials, its kind, and what its shape carries (bending shapes, colours, copies)
+  const kind = o => { const g = o.geometry || {}, bent = g.morphAttributes?.position?.length || 0; return [o.type, o.receiveShadow, bent, !!g.morphAttributes?.normal, Object.keys(g.attributes || {}).sort(), !!o.instanceColor, [].concat(o.material).map(m => m.uuid)].join(); };
   const tiny = new THREE.WebGLRenderTarget(320, 200, { type: THREE.HalfFloatType, samples: road.samples }), eye = new THREE.PerspectiveCamera(50, 1.6, 0.1, 900); eye.position.set(-2, 4, 10); eye.lookAt(0, 1, 0); eye.updateMatrixWorld();
 
   // the veil hides the cut between the two scenes
@@ -252,20 +259,37 @@ export function createWorld(box, { states, real, assets, onPick, onHover }) {
     arrived: () => new Promise(done => { cam.waiting.push(done); }),      // resolves when the camera has stopped flying
     simpler: f => speed.simpler.push(f), level: () => speed.level,
     // prepares every material before it is needed: compile first, then really draw the road once per weather
-    async compile(space) {                                // never waits more than 8 seconds: Three.js stops checking if a material is removed meanwhile
-      renderer.setRenderTarget(space ? above : road); const ready = space ? renderer.compileAsync(globe.scene, globe.camera) : renderer.compileAsync(scene, camera); renderer.setRenderTarget(null);
-      await Promise.race([ready, new Promise(done => setTimeout(done, 8000))]);
+    async compile(space, most = 40000) {                  // Three.js stops checking if a material is removed meanwhile, so it never waits forever
+      const timeout = ms => new Promise(done => setTimeout(done, ms));
+      if (space) { renderer.setRenderTarget(above); const ready = renderer.compileAsync(globe.scene, globe.camera); renderer.setRenderTarget(null); await Promise.race([ready, timeout(8000)]); return; }      // behind the loading page: all at once
+      // the road is prepared while the Earth turns. The graphics card works on the programs on its own, but with too many at once the picture waits for it,
+      // so it gets a few at a time, the next ones when those are ready, and none while someone turns or zooms the globe. Once the road is wanted, all the rest go at once.
+      // one material can need several programs: on a bending crashed car and on a plain one, on many copies at once, with or without shadow. Each kind is prepared once
+      const seen = new Set(), list = [], waiting = new Set();
+      scene.traverse(o => { if (!o.material || o.isLight) return; let lit = false; o.traverse(x => { lit ||= !!x.isLight; }); const k = kind(o); if (lit || seen.has(k)) return; seen.add(k); list.push(o); });
+      const ready = async (set, ms) => { for (const until = performance.now() + ms; set.size && performance.now() < until; await timeout(200)) for (const m of set) { const p = renderer.properties.get(m).currentProgram; if (!p || p.isReady()) set.delete(m); } };      // asking the card too often also makes the page wait, so five times a second
+      let batch = new Set(), made = renderer.info.programs.length;      // four new programs at a time: the card makes them side by side
+      for (let i = 0; i < list.length;) {
+        const t = performance.now(); renderer.setRenderTarget(road);
+        while (i < list.length && (cam.hurry || renderer.info.programs.length - made < 4) && performance.now() - t < 8) renderer.compile(list[i++], camera, scene).forEach(m => { waiting.add(m); batch.add(m); });
+        renderer.setRenderTarget(null); await new Promise(requestAnimationFrame);
+        if (!cam.hurry && (renderer.info.programs.length - made >= 4 || i >= list.length)) { await ready(batch, 20000); await quiet(); batch = new Set(); made = renderer.info.programs.length; }
+      }
+      await ready(waiting, most);
     },
+    quiet, hurry() { cam.hurry = true; },
     async first(list) { for (const t of list) { renderer.initTexture(t); await new Promise(requestAnimationFrame); } globe.frame(0, 0); draw(globe.scene, globe.camera); },      // sends the big pictures to the graphics card one by one, then draws once behind the loading page
+    // while the clouds cover the picture: anything new on the road (another weather, the long road of the street view) is prepared before the road is drawn, so the first picture of it cannot freeze
+    async settle() { cam.hold = true; try { await this.compile(false, 6000); } finally { cam.hold = false; } },
     look() { eye.layers.enableAll(); renderer.setRenderTarget(tiny); renderer.render(scene, eye); renderer.setRenderTarget(null); },
     // a graphics card finishes a material only when it is drawn for the first time, so draw one object of each kind, a few per frame: many tiny pauses instead of one long one
     async warm() {
       const seen = new Set(), first = []; eye.layers.set(29);
-      scene.traverseVisible(o => { if (o.isLight) o.layers.enable(29); if (!o.material || !o.geometry) return; const kind = [o.type, o.castShadow, Object.keys(o.geometry.attributes), [].concat(o.material).map(m => m.uuid)].join(); if (!seen.has(kind)) { seen.add(kind); first.push(o); } });
+      scene.traverseVisible(o => { if (o.isLight) o.layers.enable(29); if (!o.material || !o.geometry) return; const k = kind(o) + o.castShadow; if (!seen.has(k)) { seen.add(k); first.push(o); } });
       for (let i = 0; i < first.length; i += 2) {
         const few = first.slice(i, i + 2).map(o => [o, o.frustumCulled, o.layers.mask]); for (const [o] of few) { o.frustumCulled = false; o.layers.set(29); }
         renderer.setRenderTarget(tiny); renderer.render(scene, eye); renderer.setRenderTarget(null); for (const [o, f, m] of few) { o.frustumCulled = f; o.layers.mask = m; }
-        await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame); await quiet();
       }
     },
     setLight(hour, weather) {

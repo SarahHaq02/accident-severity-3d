@@ -93,17 +93,18 @@ const LAST = 9;
 function run(scene) {                                     // the whole accident, calculated in a few milliseconds
   const s = new Sim(scene); let still = 0; while (s.t < LAST && still < 0.25) { s.step(); still = s.hits.length && s.bodies.every(b => speed(b) < 0.04 && Math.abs(b.rollV) < 0.1) ? still + STEP : 0; } return s;
 }
-// tries random starts until one gives a clear crash that stays on the road and in view
 export const begins = (id, c, seed, wide) => { const s = begin(id, c, seed, wide); s.bodies.push(...s.median); return s; };
+function judge(id, c, seed, wide, tries) {                // one try: the whole accident from one random start, and how badly it can be seen
+  const scene = begins(id, c, seed, wide), s = run(scene), cars = s.bodies.filter(b => !b.fixed), real = s.hits.filter(h => h.power > 0.45), first = real[0]; if (!first) return null;
+  const pairs = new Set(real.filter(h => h.b && !h.a.wall && !h.b.wall).map(h => s.bodies.indexOf(h.a) + "-" + s.bodies.indexOf(h.b))).size, [low, high] = scene.zone;
+  const out = scene.free ? 0 : Math.max(0, ...cars.flatMap(b => corners(b).map(([, z]) => Math.max(low - 0.04 - z, z - high - 0.06)))), off = Math.max(0, ...cars.map(b => Math.hypot(b.x, b.z) - 3.55)), away = Math.max(0, Math.abs(first.x) - scene.range);
+  const faults = out * 6 + off * 4 + away * 3 + Math.max(0, scene.hits - pairs) * 1.2 + (scene.first && !scene.first(first) ? 2 : 0) + (scene.done && !scene.done() ? 2 : 0) + (s.t >= LAST ? 3 : 0) + (first.power < (scene.soft || 1) ? 0.6 : 0);
+  return { why: [out, off, away, pairs, s.t].map(x => +x.toFixed(2)), faults, tries, id, seed, wide, zone: scene.zone, start: () => begins(id, c, seed, wide), first: { t: first.t, x: first.x, z: first.z }, last: real[real.length - 1].t, end: s.t, bodies: s.bodies, hits: real };
+}
+// tries random starts until one gives a clear crash that stays on the road and in view
 export function plan(id, c, seed = Math.floor(Math.random() * 1e9)) {
   let best = null;
-  for (let i = 0; i < 90; i++) {
-    const wide = i >= 45, scene = begins(id, c, seed + i, wide), s = run(scene), cars = s.bodies.filter(b => !b.fixed), real = s.hits.filter(h => h.power > 0.45), first = real[0]; if (!first) continue;
-    const pairs = new Set(real.filter(h => h.b && !h.a.wall && !h.b.wall).map(h => s.bodies.indexOf(h.a) + "-" + s.bodies.indexOf(h.b))).size, [low, high] = scene.zone;
-    const out = scene.free ? 0 : Math.max(0, ...cars.flatMap(b => corners(b).map(([, z]) => Math.max(low - 0.04 - z, z - high - 0.06)))), off = Math.max(0, ...cars.map(b => Math.hypot(b.x, b.z) - 3.55)), away = Math.max(0, Math.abs(first.x) - scene.range);
-    const faults = out * 6 + off * 4 + away * 3 + Math.max(0, scene.hits - pairs) * 1.2 + (scene.first && !scene.first(first) ? 2 : 0) + (scene.done && !scene.done() ? 2 : 0) + (s.t >= LAST ? 3 : 0) + (first.power < (scene.soft || 1) ? 0.6 : 0);
-    if (!best || faults < best.faults) best = { why: [out, off, away, pairs, s.t].map(x => +x.toFixed(2)), faults, tries: i + 1, id, seed: seed + i, wide, zone: scene.zone, start: () => begins(id, c, seed + i, wide), first: { t: first.t, x: first.x, z: first.z }, last: real[real.length - 1].t, end: s.t, bodies: s.bodies, hits: real };
-    if (faults < 0.02) break;
-  }
+  for (let i = 0; i < 90 && !(best?.faults < 0.02); i++) { const t = judge(id, c, seed + i, i >= 45, i + 1); if (t && (!best || t.faults < best.faults)) best = t; }
   return best;
 }
+export const replay = (id, c, seed, wide) => judge(id, c, seed, wide, 1);      // the try that planner.js found best, repeated here in a few milliseconds
