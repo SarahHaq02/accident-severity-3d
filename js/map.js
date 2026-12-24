@@ -18,8 +18,8 @@ export async function createMap(box, { states, real, assets, onPick, onHover, on
   // in the street view a sound comes from where it happens, as you are turned
   const here = (pan, x, z) => (view.street && x !== undefined ? eye.hear(x, z)[0] : pan);
   const spot = new THREE.Group(), road = createRoad(assets, {
-    skid(weather, pan, x, z) { if (view.street && x !== undefined) eye.attend(x, z); pan = here(pan, x, z); if (weather === "snow") sound.play("whoosh", 0.3, pan, 0.62); else sound.play("skid", ["rain", "storm"].includes(weather) ? 0.12 : 0.2, pan, 0.85 + Math.random() * 0.25); },
-    crash(power, pan, x, z) { pan = here(pan * 0.7, x, z); sound.play("crash", 1.25 * power, pan, power === 1 ? 1 : 0.9 + Math.random() * 0.35); if (cam.blur || view.street) cam.shake = Math.max(cam.shake, 0.75 * power); },
+    skid(weather, pan, x, z) { if (view.street) eye.attend(); pan = here(pan, x, z); if (weather === "snow") sound.play("whoosh", 0.3, pan, 0.62); else sound.play("skid", ["rain", "storm"].includes(weather) ? 0.12 : 0.2, pan, 0.85 + Math.random() * 0.25); },
+    crash(power, pan, x, z) { pan = here(pan * 0.7, x, z); sound.play("crash", 1.25 * power, pan, power === 1 ? 1 : 0.9 + Math.random() * 0.35); if (cam.blur || view.street) cam.shake = Math.max(cam.shake, 0.75 * power); if (view.street && power === 1) eye.attend(2.5); },
     passby(x, z, v) { if (!view.street) return; const [pan, near] = eye.hear(x, z); sound.play("passby", 0.05 + 0.32 * near, pan, 0.8 + v * 0.07 + Math.random() * 0.12); },
     horn() { sound.horn(); }, treefall() { sound.play("thunder2", 0.4, 0.4, 1.5); sound.play("crash", 0.35, 0.4, 0.5); cam.shake = Math.max(cam.shake, 0.3); }, thunder: () => sound.thunder() });
   const models = { a: createModel("a", -7.7, -2.6), b: createModel("b", 7.7, -2.6) };

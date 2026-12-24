@@ -299,7 +299,7 @@ export function createRoad(assets, events) {
   const weather = createWeather(() => events.thunder()); top.add(weather.root);
 
   function light() {
-    const wet = ["rain", "storm"].includes(now.weather), { kind, snow: cover = 0, rest = 0 } = land(), snow = now.weather === "snow" || cover > 0.5, on = now.dark > 0.3;      // snow lies on the ground in a snowy month even when it is not snowing
+    const wet = ["rain", "storm"].includes(now.weather), { kind, snow: cover = 0, rest = 0 } = land(), snow = now.weather === "snow" || (cover > 0.5 && !wet), on = now.dark > 0.3;      // snow lies on the ground in a snowy month even when it is not snowing, but not in rain: a rain storm over white ground looks wrong
     lampLight.forEach(l => { l.intensity = on ? 16 : 0; }); fill.userData.base = fill.intensity = 14 + 26 * now.dark; warm.value = on ? 1 : 0; windowLight(on); tree.visible = now.weather === "storm"; tree.position.z = -HALF[now.road] - 0.5; tree.scale.y = (Math.min(HALF[now.road] + 0.25, -HALF[now.road] + 3) + HALF[now.road] + 0.75) / 1.1; snowy.value = snow ? 1 : 0;
     street.children.forEach(o => { if (o.userData.lamp) o.visible = on; }); setBeams(on ? (now.weather === "fog" ? 0.5 : wet ? 0.3 : now.weather === "snow" ? 0.21 : 0.17) : 0, wet);
     ground.map = snow ? tex.snow : tex.grass; ground.normalMap = snow ? tex.snow_n : tex.grass_n; ground.color.set(snow ? "#eef3f8" : LAND[kind][0]); if (wet && !snow) ground.color.multiply(tint.set("#a7aa98")); dry.value = snow ? 0 : Math.max(LAND[kind][1], rest * 0.55); grass.visible = !snow; scenery.night(on);
