@@ -72,21 +72,30 @@ export function flashers(car, kind) {                    // hazard lamps on a cr
 // the damaged shapes of the same car: front, back, left or right pushed in, with bent metal. Each is calculated once per model.
 export const DAMAGE = ["front", "back", "left", "right"];
 const bentShapes = new Map();
+export async function bend(library, types, pause) {      // all damaged shapes ahead of time, one part at a time with a pause between: no long freeze
+  for (const type of types) {
+    const src = library[type], shape = src.children.find(c => c.name.endsWith("_body")); shape.geometry.computeBoundingBox();
+    for (const part of src.children) if (!/wheel[FR]$/.test(part.name) && !bentShapes.has(part.name)) { crumple(part, shape.geometry.boundingBox, part.name.endsWith("_body")); await pause(); }
+  }
+}
 function crumple(part, area, fine) {
   if (bentShapes.has(part.name)) return bentShapes.get(part.name);
   const g = fine ? new TessellateModifier(0.075, 4).modify(part.geometry) : part.geometry.clone(), p = g.attributes.position, O = g.attributes.normal, { min, max } = area, zone = 0.4;
-  const flat = a => { const f = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) f.set([a.getX(i), a.getY(i), a.getZ(i)], i * 3); return f; }, P0 = flat(p), N0 = flat(O);        // the files store positions as small whole numbers
+  const flat = a => { const f = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { f[i * 3] = a.getX(i); f[i * 3 + 1] = a.getY(i); f[i * 3 + 2] = a.getZ(i); } return f; }, P0 = flat(p), N0 = flat(O);        // the files store positions as small whole numbers
   const n = (a, b, c) => { const v = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return v - Math.floor(v); };
   const shapes = DAMAGE.map((where, w) => {
-    const bent = new THREE.BufferGeometry(), q = new THREE.BufferAttribute(P0.slice(), 3), dp = new Float32Array(p.count * 3), dn = new Float32Array(p.count * 3); bent.setAttribute("position", q); if (g.index) bent.setIndex(g.index);
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i) + part.position.x, y = p.getY(i) + part.position.y, z = p.getZ(i) + part.position.z, a = n(Math.round(y * 14), Math.round((w < 2 ? z : x) * 14), 1 + w) - 0.5, c = n(Math.round(x * 16), Math.round(z * 12), 2 + w) - 0.5, hood = y > 0.17 ? 1 : 0.25;
+    const bent = new THREE.BufferGeometry(), q = new THREE.BufferAttribute(P0.slice(), 3), Q = q.array, dp = new Float32Array(p.count * 3), dn = new Float32Array(p.count * 3); bent.setAttribute("position", q); if (g.index) bent.setIndex(g.index);
+    const [ox, oy, oz] = part.position.toArray();
+    for (let i = 0; i < p.count; i++) {      // most points are far from the dent: they are skipped before the costly noise is worked out
+      const j = i * 3, X = P0[j], Y = P0[j + 1], Z = P0[j + 2], x = X + ox, y = Y + oy, z = Z + oz;
       if (w < 2) {
         const s = w ? -1 : 1, k = Math.max(0, w ? (min.x + zone - x) / zone : (x - max.x + zone) / zone); if (!k) continue;
-        q.setXYZ(i, p.getX(i) - s * (w ? 0.19 : 0.24) * k ** 1.15 * (0.85 + 0.45 * a + (z > 0 ? 0.2 : -0.1)), p.getY(i) + hood * (Math.sin(Math.min(1, k) * Math.PI) * 0.085 + c * 0.06 * k) - 0.03 * k * k, p.getZ(i) + z * 0.07 * k + a * 0.05 * k);
+        const a = n(Math.round(y * 14), Math.round(z * 14), 1 + w) - 0.5, c = n(Math.round(x * 16), Math.round(z * 12), 2 + w) - 0.5, hood = y > 0.17 ? 1 : 0.25;
+        Q[j] = X - s * (w ? 0.19 : 0.24) * k ** 1.15 * (0.85 + 0.45 * a + (z > 0 ? 0.2 : -0.1)); Q[j + 1] = Y + hood * (Math.sin(Math.min(1, k) * Math.PI) * 0.085 + c * 0.06 * k) - 0.03 * k * k; Q[j + 2] = Z + z * 0.07 * k + a * 0.05 * k;
       } else {
         const s = w === 3 ? 1 : -1, k = Math.max(0, (s * z - max.z + 0.17) / 0.17) * Math.exp(-((x / 0.34) ** 2)); if (k < 0.02) continue;
-        q.setXYZ(i, p.getX(i) + c * 0.03 * k, p.getY(i) + a * 0.04 * k, p.getZ(i) - s * 0.13 * k * (0.85 + 0.6 * a));
+        const a = n(Math.round(y * 14), Math.round(x * 14), 1 + w) - 0.5, c = n(Math.round(x * 16), Math.round(z * 12), 2 + w) - 0.5;
+        Q[j] = X + c * 0.03 * k; Q[j + 1] = Y + a * 0.04 * k; Q[j + 2] = Z - s * 0.13 * k * (0.85 + 0.6 * a);
       }
     }
     bent.computeVertexNormals(); const N = bent.attributes.normal;

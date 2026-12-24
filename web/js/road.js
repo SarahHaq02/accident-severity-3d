@@ -335,6 +335,7 @@ export function createRoad(assets, events) {
     set(c) {
       const rebuild = ["road", "flags", "name"].some(k => k in c && c[k] !== now[k]) || ("land" in c && (c.land?.kind !== now.land?.kind || c.land?.city !== now.land?.city)) || !cars.length;
       Object.assign(now, c); if (rebuild) build(); else light();
+      if (now.weather) crash.ahead({ ...now, half: HALF[now.road] });      // the accident for these conditions is searched for already now
     },
     prepare: () => crash.prepare({ ...now, half: HALF[now.road] }, LANES[now.road]),
     accident: lead => crash.start(lead),                  // resolves at the moment of the first hit; lead: seconds the cars drive towards it first
@@ -357,7 +358,7 @@ export function createRoad(assets, events) {
       }
     },
     watch: () => crash.watch(), trip: () => crash.trip(), helpAt: () => crash.medic(),
-    rehearse: () => { tree.visible = true; crash.rehearse(); },
+    rehearse: () => { tree.visible = true; crash.rehearse(); }, bend: pause => crash.bend(pause),
     normalSpeed: () => crash.normal(), help: () => crash.help(), reset: clear,
     showJam(a, b) {                                       // a line for each model over the queue: longer for a higher severity, on one scale
       const w = crash.wreck(); if (!w || !crash.hit) return;
