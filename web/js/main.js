@@ -316,6 +316,9 @@ async function start() {
   $("nearer").addEventListener("click", () => map.zoom(0.72)); $("farther").addEventListener("click", () => map.zoom(1.38)); $("centre").addEventListener("click", () => map.home());
   $("past").addEventListener("click", () => { const on = $("past").getAttribute("aria-pressed") !== "true"; $("past").setAttribute("aria-pressed", on); map.globe.accidents(on); $("real").hidden = !on; realShown = ""; showReal(); sound.play("whoosh", 0.25); });
   $("sound").addEventListener("click", () => { sound.toggle(); showSound(); sound.play("click", 0.6); });
+  const clean = on => { document.body.classList.toggle("clean", on); const b = $("clean"); b.setAttribute("aria-pressed", on); b.setAttribute("aria-label", on ? "Show the panels" : "Hide the panels"); b.title = on ? "Show the panels (H)" : "Hide the panels (H)"; };      // a clean picture: the globe, the platform or the street without panels
+  $("clean").addEventListener("click", () => { sound.play("click", 0.4); clean(!document.body.classList.contains("clean")); });
+  addEventListener("keydown", e => { if (e.key.toLowerCase() !== "h" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, select, textarea")) return; clean(!document.body.classList.contains("clean")); });
   if (document.fullscreenEnabled) $("full").addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())); else $("full").hidden = true;
   addEventListener("scroll", () => {                      // marks the part of the page you are reading
     document.body.classList.toggle("scrolled", scrollY > innerHeight * 0.55);

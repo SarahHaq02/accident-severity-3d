@@ -25,16 +25,16 @@ export function createCrash(top, library, tree, events) {
   const cloud = () => new THREE.Sprite(new THREE.SpriteMaterial({ map: puff, color: "#c3c8ce", transparent: true, opacity: 0, depthWrite: false, rotation: Math.random() * 6 }));
   const smoke = Array.from({ length: 16 }, () => { const s = cloud(); s.userData = { x: Math.random() - 0.5, z: Math.random() - 0.5, turn: rnd(-0.35, 0.35) }; top.add(s); return s; });
   const dust = Array.from({ length: 34 }, () => { const s = cloud(); s.userData = { life: 0, v: new THREE.Vector3(), turn: rnd(-1, 1) }; top.add(s); return s; }); let nextDust = 0;
-  const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: new THREE.Color("#fff0cf").multiplyScalar(3), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })), boom = new THREE.PointLight("#ffc27a", 0, 14, 1.4); top.add(flash, boom);
+  const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: new THREE.Color("#fff0cf").multiplyScalar(3), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })), boom = beacon; top.add(flash);      // the flash of the impact lights the road with the same lamp as the ambulance later: every extra light costs time on every pixel, even when it is off
 
   let show = null, sim = null, cars = [], now = null, edge = EDGE, street = false;      // street: seen from the roadside, on a long road that ends at edge
-  const st = { mode: "off", left: 0, slow: 1, want: 0.62, age: -1, power: 0, medic: -1, hit: null, seen: 0, fell: false, horn: false, lead: 0 };
+  const st = { mode: "off", left: 0, slow: 1, want: 0.62, age: -1, power: 0, medic: -1, hit: null, seen: 0, fell: false, horn: false, lead: 0, hold: 0 };
 
   function burst(x, z, power, colors) {
     if (calm) return;
     for (let i = 0, n = 30 + power * 45; i < n; i++) { const s = sparks[nextSpark++ % SPARKS]; s.p.set(x + rnd(-0.08, 0.08), 0.2, z + rnd(-0.12, 0.12)); s.v.randomDirection().multiplyScalar(rnd(0.8, 1.4 + power * 1.5)); s.v.y = Math.abs(s.v.y) * 0.9; s.life = 1.1; }
     for (let i = 0, n = 10 + power * 14; i < n; i++) { const k = nextBit++ % BITS, b = bit[k]; b.p.set(x + rnd(-0.1, 0.1), rnd(0.15, 0.32), z + rnd(-0.2, 0.2)); b.v.randomDirection().multiplyScalar(rnd(0.5, 0.8 + power)); b.v.y = Math.abs(b.v.y) * 1.1 + 0.4; b.w = rnd(-17, 17); b.s = rnd(0.5, 1.4); b.on = true; bits.setColorAt(k, tint.set(i % 3 ? colors[i % colors.length] : "#a9d3de")); }
-    bits.instanceColor.needsUpdate = true; flash.position.set(x, 0.35, z); boom.position.set(x, 0.7, z + 0.4); st.power = Math.min(1, 0.35 + power * 0.3); st.age = 0;
+    bits.instanceColor.needsUpdate = true; flash.position.set(x, 0.35, z); boom.position.set(x, 0.7, z + 0.4); boom.color.set("#ffc27a"); boom.distance = 14; st.power = Math.min(1, 0.35 + power * 0.3); st.age = 0;
   }
   function puffAt(x, z, size, vx, vz) {
     const s = dust[nextDust++ % dust.length], u = s.userData; u.life = 1; u.size = size; u.v.set(vx * 0.25 + rnd(-0.15, 0.15), rnd(0.15, 0.5), vz * 0.25 + rnd(-0.15, 0.15)); s.position.set(x, 0.06, z);
@@ -51,7 +51,7 @@ export function createCrash(top, library, tree, events) {
     for (; st.seen < sim.hits.length; st.seen++) {
       const h = sim.hits[st.seen]; if (h.power < 0.45) continue;
       burst(h.x, h.z, h.power, [h.a, h.b].filter(b => b?.paint).map(b => b.paint).concat("#dfe7ee"));
-      if (st.hit) { st.slow = calm ? 1 : street ? 0.5 : 0.2; events.crash(1, h.x / 4, h.x, h.z); st.hit(); st.hit = null; } else { if (h.power > 0.8) st.slow = Math.min(st.slow, street ? 0.6 : 0.34); events.crash(Math.min(0.75, 0.25 + h.power * 0.2), h.x / 4, h.x, h.z); }      // from the roadside the crash happens in real time, with only a short jolt
+      if (st.hit) { st.slow = calm ? 1 : street ? 0.25 : 0.2; st.hold = street && !calm ? 1 : 0; events.crash(1, h.x / 4, h.x, h.z); st.hit(); st.hit = null; } else { if (h.power > 0.8) st.slow = Math.min(st.slow, street ? 0.6 : 0.34); events.crash(Math.min(0.75, 0.25 + h.power * 0.2), h.x / 4, h.x, h.z); }      // from the roadside: one second at a quarter of the speed, then real time again
     }
     for (const c of cars) {                                // tyre marks and spray, only while the wheels slide
       const b = c.b, sp = speed(b), sliding = (b.loose ? sp > 0.25 && !b.tipping : b.accel < -2 && sp > 0.4); c.ax += ((sliding ? -1 : 0) - c.ax) * 0.06;
@@ -84,16 +84,16 @@ export function createCrash(top, library, tree, events) {
   }
 
   function effects(real, dt, t) {
-    if (st.age >= 0) { st.age += dt; flash.material.opacity = st.power * Math.exp(-st.age * 9); flash.scale.setScalar(0.7 + st.age * 9); boom.intensity = 90 * st.power * Math.exp(-st.age * 8); }
+    if (st.age >= 0) { st.age += dt; flash.material.opacity = st.power * Math.exp(-st.age * 9); flash.scale.setScalar(0.7 + st.age * 9); if (st.age < 1.5) boom.intensity = 90 * st.power * Math.exp(-st.age * 8); }
     sparks.forEach(({ p, v }, i) => { const s = sparks[i]; if (s.life <= 0) return; s.life -= dt; if (s.life <= 0) { p.y = -9; v.set(0, 0, 0); } else { v.y -= 7 * dt; p.addScaledVector(v, dt); if (p.y < 0.03) { p.y = 0.03; v.y *= -0.35; v.x *= 0.7; v.z *= 0.7; } } const f = 0.028 * Math.max(0.2, s.life); sp.set([p.x, p.y, p.z, p.x - v.x * f, p.y - v.y * f, p.z - v.z * f], i * 6); }); sparkLines.geometry.attributes.position.needsUpdate = true;
     bit.forEach((b, i) => { if (b.on) { b.v.y -= 6.5 * dt; b.p.addScaledVector(b.v, dt); if (b.p.y < 0.03) { b.p.y = 0.03; b.v.multiplyScalar(0.45); b.v.y *= -0.6; b.w *= 0.5; if (Math.abs(b.v.y) < 0.02) b.on = false; } b.r.x += b.w * dt; b.r.z += b.w * 0.7 * dt; } bits.setMatrixAt(i, M.compose(b.p, Q.setFromEuler(b.r), b.p.y < -1 ? S.set(0, 0, 0) : S.set(b.s, b.s * 0.3, b.s * 0.8))); }); bits.instanceMatrix.needsUpdate = true;
     dust.forEach(s => { const u = s.userData; if (u.life <= 0) { s.material.opacity = 0; return; } u.life -= dt * 1.15; s.position.addScaledVector(u.v, dt); s.scale.setScalar(u.size * (0.35 + 1.1 * (1 - u.life))); s.material.rotation += u.turn * dt; s.material.opacity = 0.5 * Math.max(0, u.life) * Math.min(1, (1 - u.life) * 10); });
-    const worst = cars.reduce((w, c) => (st.seen && Math.max(c.b.hurt.front, c.b.tipping ? 0.8 : 0) > (w ? w.b.hurt.front : 0.35) ? c : w), null); st.smoke = worst ? (st.smoke || 0) + dt : 0;
-    smoke.forEach((s, i) => { if (!worst || calm) { s.material.opacity = 0; return; } const g = st.smoke, u = s.userData, k = (g * (i < 6 ? 0.55 : 0.2) + i / smoke.length) % 1, b = worst.b, f = b.front * 0.75; s.position.set(b.x + Math.cos(b.a) * f + u.x * 0.3 + k * 0.45, 0.3 + k * (i < 6 ? 0.9 : 1.7), b.z + Math.sin(b.a) * f + u.z * 0.3); s.scale.setScalar(0.35 + k * 1.45); s.material.rotation += u.turn * dt; s.material.opacity = 0.32 * (i < 6 && g > 1.8 ? 0 : 1) * (1 - k) * Math.min(1, k * 6) * Math.min(1, g * 4); });
+    const worst = cars.reduce((w, c) => (st.seen && Math.max(c.b.hurt.front, c.b.tipping ? 0.8 : 0) > (w ? w.b.hurt.front : street ? 0.22 : 0.35) ? c : w), null); st.smoke = worst ? (st.smoke || 0) + dt : 0;
+    smoke.forEach((s, i) => { if (!worst || calm) { s.material.opacity = 0; return; } const g = st.smoke, u = s.userData, k = (g * (i < 6 ? 0.55 : 0.2) + i / smoke.length) % 1, b = worst.b, f = b.front * 0.75; s.position.set(b.x + Math.cos(b.a) * f + u.x * 0.3 + k * 0.45, 0.3 + k * (i < 6 ? 0.9 : 1.7), b.z + Math.sin(b.a) * f + u.z * 0.3); s.scale.setScalar((0.35 + k * 1.45) * (street ? 0.55 : 1)); s.material.rotation += u.turn * dt; s.material.opacity = (street ? 0.4 : 0.32) * (i < 6 && g > 1.8 ? 0 : 1) * (1 - k) * Math.min(1, k * 6) * Math.min(1, g * 4); });
     if (st.medic >= 0 && show.help) {                      // the ambulance drives in and stops at the first free place
       const { from, to, lane, dir } = show.help; st.medic += real; const k = calm ? 1 : Math.min(1, st.medic / trip()), x = from + (to - from) * (1 - (1 - k) ** 2.2), u = medic.userData; u.wheels.forEach(w => { w.rotation.z -= Math.abs(x - medic.position.x) / u.radius; }); medic.visible = true; medic.position.set(x, 0, lane); medic.rotation.y = dir > 0 ? 0 : Math.PI; beacon.position.set(x + dir * 0.5, 1.1, lane + 0.6);
       const inside = o => Math.abs(x + dir * o) < edge; lights(medic, Math.max(now.dark, 0.31), k < 1 && k > 0.4, inside); const beat = Math.floor(t * 6) % 4; bar.forEach((l, i) => { l.visible = (calm || (i % 2 === (beat < 2 ? 0 : 1) && beat % 2 === 0) || i % 4 === beat) && inside(l.position.x); });
-      beacon.color.set(beat < 2 ? "#ff2418" : "#2d66ff"); beacon.intensity = calm ? 4 : (beat % 2 ? 3 : 14) * (0.3 + 0.7 * now.dark);
+      beacon.color.set(beat < 2 ? "#ff2418" : "#2d66ff"); beacon.distance = 9; beacon.intensity = calm ? 4 : (beat % 2 ? 3 : 14) * (0.3 + 0.7 * now.dark);
     }
   }
 
@@ -111,7 +111,7 @@ export function createCrash(top, library, tree, events) {
   }
 
   function clear() {
-    actors.clear(); cars = []; sim = show = null; Object.assign(st, { mode: "off", left: 0, slow: 1, want: street ? 1 : 0.62, age: -1, medic: -1, hit: null, seen: 0, fell: false, horn: false, smoke: 0, lead: 0 });
+    actors.clear(); cars = []; sim = show = null; Object.assign(st, { mode: "off", left: 0, slow: 1, want: street ? 1 : 0.62, age: -1, medic: -1, hit: null, seen: 0, fell: false, horn: false, smoke: 0, lead: 0, hold: 0 });
     medic.visible = train.visible = false; medic.position.x = -5.3; beacon.intensity = boom.intensity = flash.material.opacity = 0; tree.rotation.x = 0; marks.count = nextMark = 0;
     sparks.forEach(s => { s.life = 0.001; }); bit.forEach(b => { b.p.y = -9; b.on = false; }); [...smoke, ...dust].forEach(s => { s.material.opacity = 0; s.userData.life = 0; }); effects(0, 0.01, 0);
   }
@@ -169,7 +169,7 @@ export function createCrash(top, library, tree, events) {
       now = c;
       if (st.mode === "coming") {
         st.lead -= real; if (st.lead <= 0) { st.lead = 0; st.mode = "running"; } place(); draw(real, t); effects(real, real, t);
-      } else if (st.mode === "running") { st.slow += (st.hit ? 0 : 1) * (st.want - st.slow) * Math.min(1, real * 1.5); const dt = real * st.slow; st.left += dt; while (st.left >= STEP) { st.left -= STEP; advance(); } draw(real, t); effects(real, dt, t); }
+      } else if (st.mode === "running") { if (st.hold > 0) st.hold -= real; else st.slow += (st.hit ? 0 : 1) * (st.want - st.slow) * Math.min(1, real * (street ? 3 : 1.5)); const dt = real * st.slow; st.left += dt; while (st.left >= STEP) { st.left -= STEP; advance(); } draw(real, t); effects(real, dt, t); }
     },
     normal() { st.want = 1; }, help() { st.medic = 0; }, ahead, bend: pause => bend(library, Object.keys(SIZE), pause),
     rehearse() {                                           // everything visible once, while the page loads

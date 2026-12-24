@@ -3,8 +3,8 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { calm, smooth } from "./geo.js";
-import { cut, cutter, dot, drawn, flare, puff } from "./assets.js";
-import { lights, makeCar, setBeams } from "./cars.js";
+import { core, cut, cutter, dot, drawn, flare, puff } from "./assets.js";
+import { lights, makeCar, nearLamps, setBeams } from "./cars.js";
 import { createCrash } from "./crash.js";
 import { createJam } from "./jam.js";
 import { crossbuck, roadSign, shelter, shop, speedBump, windowLight } from "./nearby.js";
@@ -113,6 +113,7 @@ export function createRoad(assets, events) {
   const lampLight = [-1.9, 1.9].map(x => { const l = new THREE.PointLight("#ffcf95", 0, 9, 1.7); l.position.set(x, 1.55, 0); top.add(l); return l; });
   const fill = new THREE.PointLight("#dce8ff", 40, 30, 1.5); fill.position.set(0, 4, 8); top.add(fill);
   const lampGlow = new THREE.SpriteMaterial({ map: flare, color: new THREE.Color("#ffd9a3").multiplyScalar(6), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const nearGlow = new THREE.SpriteMaterial({ map: core, color: new THREE.Color("#ffd9a3").multiplyScalar(5), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });      // the long road's lamps, seen from close by: a bright lamp, no big round glow
   const snowy = { value: 0 }, warm = { value: 0 }, done = new Map();
   function whiten(m) {                                    // snow settles on surfaces, and house windows light up at night
     const windows = m.name.startsWith("house");
@@ -144,14 +145,33 @@ export function createRoad(assets, events) {
   // ---------- the street itself ----------
   let street = new THREE.Group(), cars = [], bans = [], bump = null, mirror = null, signal = [], quality = { reflect: true }, edge = EDGE, spot = null, wide = [];      // edge: where cars appear and disappear; spot: where you stand in the street view
   top.add(street);
-  const white = mat("#d9dde0", { roughness: 0.7 }), yellow = mat("#d7a21f", { roughness: 0.7 }), steel = mat("#8d969f", { metalness: 0.75, roughness: 0.38 }), dark = mat("#15181c", { roughness: 0.5 }), red = mat("#b5403a", { roughness: 0.75 });
+  const paintOn = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };      // road paint lies flat on the tarmac and always wins over it
+  const white = mat("#d9dde0", { roughness: 0.7, ...paintOn }), yellow = mat("#d7a21f", { roughness: 0.7, ...paintOn }), steel = mat("#8d969f", { metalness: 0.75, roughness: 0.38 }), dark = mat("#15181c", { roughness: 0.5 }), red = mat("#b5403a", { roughness: 0.75, ...paintOn });
+  const kerb = mat("#9a9b98", { roughness: 0.9 }), heap = mat("#aeb8c3", { roughness: 1 }); let banks = [], tracks = [];
+  // snow on the road: grey slush over each lane, except in the two tracks the wheels keep clear; there the wet road shows and the lamps shine in it
+  const slushes = new Map(), slushPlane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  function slush(lane) {                                  // one picture per lane width; the tracks wander a little and the slush is uneven along the lane (both repeat without a seam)
+    if (slushes.has(lane)) return slushes.get(lane);
+    const wob = [0, 1, 2].map(() => Math.random() * 6.28), map = drawn(256, (x, s) => {
+      const img = x.createImageData(s, s), tau = Math.PI * 2, path = v => (v - 0.5) * lane;      // across the lane, in road units from its middle
+      for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) {
+        const u = i / s, z = path(1 - j / s), sway = 0.012 * Math.sin(u * tau * 2 + wob[0]), track = Math.max(Math.exp(-(((z - 0.165 - sway) / 0.045) ** 2)), Math.exp(-(((z + 0.165 - sway) / 0.045) ** 2)));
+        const lumpy = 0.8 + 0.2 * Math.sin(u * tau * 5 + z * 40 + wob[1]) * Math.sin(u * tau * 3 + wob[2]), a = 0.8 * lumpy * (1 - 0.94 * track) * Math.min(1, (lane / 2 - Math.abs(z)) * 30);
+        const k = (j * s + i) * 4; img.data[k] = img.data[k + 1] = img.data[k + 2] = a * 255; img.data[k + 3] = 255;
+      }
+      x.putImageData(img, 0, 0);
+    });
+    map.wrapS = THREE.RepeatWrapping; map.repeat.set(40, 1);
+    const m = new THREE.MeshLambertMaterial({ color: "#dfe6ee", alphaMap: map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    slushes.set(lane, m); return m;      // matte, so the cheaper Lambert light is enough: it covers the whole road, so it is drawn on many pixels
+  }
 
   function build() {
     top.remove(street); street.traverse(o => { if (o.userData.own) o.geometry.dispose(); }); mirror?.dispose();
-    street = new THREE.Group(); cars = []; signal = [];
+    street = new THREE.Group(); cars = []; signal = []; banks = []; tracks = [];
     const half = HALF[now.road], flags = new Set(now.flags.split(",").filter(Boolean)), lanes = LANES[now.road], add = (...o) => street.add(...o);
     const own = m => { m.userData.own = true; return m; }, flat = (g, m, y) => { const o = own(new THREE.Mesh(g.rotateX(-Math.PI / 2), m)); o.position.y = y; o.receiveShadow = true; add(o); return o; };
-    const line = (w, d, m, x, z) => { const l = own(box(w, 0.006, d, m, x, 0.02, z)); l.castShadow = false; add(l); };
+    const line = (w, d, m, x, z) => { const l = own(box(w, 0.0004, d, m, x, 0.0142, z)); l.castShadow = false; add(l); };      // paint: as good as flat, so seen from eye height it is not a raised slab
     const side = hasSideRoad(flags), rail = flags.has("railway"), free = (x, z, r) => !bans.some(([a, b, c, d]) => x > a - r && x < b + r && z > c - r && z < d + r), shopX = rail ? -2.35 : now.road === "interstate" ? 1.95 : 2.1, shopZ = now.road === "local" ? -2.3 : -half - 1.12;
     bans = []; bump = flags.has("bump") ? 1.02 : null; const long = now.street ? FAR : R; if (side) bans.push([-0.6, 0.6, half, long]); if (rail) bans.push([TRACK - 0.42, TRACK + 0.42, -long, long]); if (flags.has("amenity")) bans.push([shopX - 0.68, shopX + 0.68, shopZ - 0.38, shopZ + 0.5]); if (flags.has("station")) bans.push([-3.1, -2, half + 0.35, half + 0.85]);
     if (side) for (const [w, m, y] of [[0.56, verge, 0.005], [0.46, tar, 0.013]]) { const s = new THREE.Shape(), N = 8; s.moveTo(-w, -half + 0.12); for (let i = 0; i <= N; i++) { const x = -w + 2 * w * i / N; s.lineTo(x, -reach(x)); } s.lineTo(w, -half + 0.12); flat(new THREE.ShapeGeometry(s), m, y); }      // a side road joins from the front
@@ -241,9 +261,14 @@ export function createRoad(assets, events) {
       if (now.road !== "local") for (const k of [-1, 1]) { const z = k * (half + 0.12), n = reach(z) - 0.2; for (const y of [0.17, 0.215]) add(own(box(FAR - n, 0.028, 0.02, steel, s * (FAR + n) / 2, y, z))); for (let x = Math.ceil(n / 0.5 + 0.01) * 0.5; x <= FAR; x += 0.5) add(own(box(0.03, 0.23, 0.04, steel, s * x, 0.115, z + k * 0.03))); }
       if (now.road === "interstate") for (let x = 4.43; x < FAR; x += 0.86) far.add(prop("barrier", s * x, 0, 0.98));
       if (rail) { const a = reach(TRACK) - 0.05; for (const x of [TRACK - 0.15, TRACK + 0.15]) add(own(box(0.035, 0.03, FAR - a, rails, x, 0.045, s * (FAR + a) / 2))); for (let z = 3.4 + 0.28; z <= FAR; z += 0.28) add(own(box(0.52, 0.03, 0.11, wood, TRACK, 0.015, s * z))); }
-      for (let x = 5.9; x < FAR - 2; x += 3.9) for (const k of [-1, 1]) { const z = k * (half + 0.3), g = new THREE.Sprite(lampGlow); far.add(prop("lamp", s * x, z, 2.55, k > 0 ? Math.PI : 0)); g.position.set(s * x, 1.6, z - k * 0.52); g.scale.setScalar(0.8); g.userData.lamp = true; add(g); }
+      for (let x = 5.9; x < FAR - 2; x += 3.9) for (const k of [-1, 1]) { const z = k * (half + 0.3), g = new THREE.Sprite(nearGlow); far.add(prop("lamp", s * x, z, 2.55, k > 0 ? Math.PI : 0)); g.position.set(s * x, 1.6, z - k * 0.52); g.scale.setScalar(0.6); g.userData.lamp = true; add(g); }
     }
     street.children.slice(lines).forEach(o => { o.castShadow = false; });
+    // a kerb along a local road, and ploughed snow along the edges of every road when snow lies (shown by light())
+    if (now.road === "local") for (const k of [-1, 1]) add(keep(own(box(FAR * 2, 0.03, 0.035, kerb, 0, 0.015, k * (half + 0.175)))));
+    for (const k of [-1, 1]) { const b = keep(own(new THREE.Mesh(new THREE.CylinderGeometry(1, 1, FAR * 2, 12, 1, true, 0, Math.PI).rotateZ(Math.PI / 2), heap))); b.scale.set(1, 0.045, 0.085); b.position.set(0, 0.008, k * (half + 0.11)); b.receiveShadow = true; banks.push(b); add(b); }
+    const lane = lanes.length > 1 ? Math.abs(lanes[1] - lanes[0]) : 0.8;
+    for (const z of lanes) { const t = keep(own(new THREE.Mesh(slushPlane, slush(lane)))); t.scale.set(FAR * 2, 1, lane); t.position.set(0, 0.0136, z); tracks.push(t); add(t); }      // slush with two wheel tracks in every lane
 
     // beside the road: what grows or stands at this kind of place; more on the far side, which is in front of you
     const taken = [], room = (x, z, size) => Math.hypot(x, z) > R + 0.3 + size && !(side && z > 0 && Math.abs(x) < 1 + size) && !(rail && Math.abs(x - TRACK) < 0.9 + size) && !taken.some(([a, b, c]) => Math.hypot(a - x, b - z) < c + size);
@@ -275,12 +300,13 @@ export function createRoad(assets, events) {
 
   function light() {
     const wet = ["rain", "storm"].includes(now.weather), { kind, snow: cover = 0, rest = 0 } = land(), snow = now.weather === "snow" || cover > 0.5, on = now.dark > 0.3;      // snow lies on the ground in a snowy month even when it is not snowing
-    lampLight.forEach(l => { l.intensity = on ? 16 : 0; }); fill.intensity = 14 + 26 * now.dark; warm.value = on ? 1 : 0; windowLight(on); tree.visible = now.weather === "storm"; tree.position.z = -HALF[now.road] - 0.5; tree.scale.y = (Math.min(HALF[now.road] + 0.25, -HALF[now.road] + 3) + HALF[now.road] + 0.75) / 1.1; snowy.value = snow ? 1 : 0;
-    street.children.forEach(o => { if (o.userData.lamp) o.visible = on; }); setBeams(on ? (now.weather === "fog" ? 0.5 : wet ? 0.3 : 0.17) : 0, wet);
+    lampLight.forEach(l => { l.intensity = on ? 16 : 0; }); fill.userData.base = fill.intensity = 14 + 26 * now.dark; warm.value = on ? 1 : 0; windowLight(on); tree.visible = now.weather === "storm"; tree.position.z = -HALF[now.road] - 0.5; tree.scale.y = (Math.min(HALF[now.road] + 0.25, -HALF[now.road] + 3) + HALF[now.road] + 0.75) / 1.1; snowy.value = snow ? 1 : 0;
+    street.children.forEach(o => { if (o.userData.lamp) o.visible = on; }); setBeams(on ? (now.weather === "fog" ? 0.5 : wet ? 0.3 : now.weather === "snow" ? 0.21 : 0.17) : 0, wet);
     ground.map = snow ? tex.snow : tex.grass; ground.normalMap = snow ? tex.snow_n : tex.grass_n; ground.color.set(snow ? "#eef3f8" : LAND[kind][0]); if (wet && !snow) ground.color.multiply(tint.set("#a7aa98")); dry.value = snow ? 0 : Math.max(LAND[kind][1], rest * 0.55); grass.visible = !snow; scenery.night(on);
     if (painted !== kind + rest.toFixed(1)) paintGrass();
-    tar.color.set(snow ? "#b9c2cc" : wet ? "#6f757c" : "#ffffff"); tar.roughness = wet ? 0.34 : 0.92; verge.color.set(snow ? "#dfe5ec" : wet ? "#6b665b" : "#a59d8c");
+    tar.color.set(snow ? (now.street ? "#7d858e" : "#b9c2cc") : wet ? "#6f757c" : "#ffffff"); tar.roughness = wet ? 0.34 : snow ? (now.street ? 0.38 : 0.62) : 0.92; verge.color.set(snow ? "#dfe5ec" : wet ? "#6b665b" : "#a59d8c");
     if (mirror) { mirror.visible = wet && quality.reflect; mirror.material.uniforms.uWet.value = wet ? 1 : 0; }
+    banks.forEach(b => { b.visible = snow; }); tracks.forEach(t => { t.visible = snow; });
     weather.set(now.weather, 1 - now.dark);
   }
 
@@ -292,7 +318,8 @@ export function createRoad(assets, events) {
   const roomIn = c => { const d = c.userData, from = -end(d) + d.long + GAP; return !cars.some(o => o !== c && o.userData.lane === d.lane && onRoad(o) && at(o) - o.userData.long / 2 < from); };      // space to come onto the platform
   function frame(real, t) {
     if (!root.visible) return;
-    root.updateWorldMatrix(true, true); cutter.value.copy(top.matrixWorld).invert();
+    root.updateWorldMatrix(true, true);
+    if (now.street) cutter.value.makeScale(0, 0, 0); else cutter.value.copy(top.matrixWorld).invert();      // the round platform hides cars at its edge; the long road of the street view has no edge there
     const dt = real; wind.value = calm ? 0 : t * (now.weather === "storm" ? 5 : 1.9); if (mirror) mirror.material.uniforms.uTime.value = t;
     since = crash.hit ? since + real : 0; const blocked = since > 0 && !calm, wreck = blocked && crash.wreck(), medic = blocked && crash.medic(), ringing = crash.train && !calm;
     for (const c of cars) {
@@ -321,7 +348,7 @@ export function createRoad(assets, events) {
     signal.forEach(l => { const phase = crash.on ? 0 : Math.floor(t / 3) % 3 === 0 ? 0 : Math.floor(t / 3) % 3 === 1 ? 2 : 1; l.material.color.copy(l.userData.lit).multiplyScalar(l.userData.order === phase ? 4 : 0.07); });
 
     crash.frame(real, t, now); jam.frame(real);
-    weather.frame(dt, t);
+    weather.frame(dt, t); fill.intensity = (fill.userData.base ?? fill.intensity) + 200 * weather.glow;      // lightning lights up everything for a moment
   }
 
   function clear() {
@@ -340,13 +367,14 @@ export function createRoad(assets, events) {
     prepare: () => crash.prepare({ ...now, half: HALF[now.road] }, LANES[now.road]),
     accident: lead => crash.start(lead),                  // resolves at the moment of the first hit; lead: seconds the cars drive towards it first
     street(on) {                                          // the street view: a long road to the horizon, with more traffic
-      if (on === !!now.street) return; now.street = on; edge = on ? FAR : EDGE; crash.street(on, FAR); spot = null; weather.root.position.set(0, 0, 0); build();
+      if (on === !!now.street) return; now.street = on; edge = on ? FAR : EDGE; crash.street(on, FAR); spot = null; weather.root.position.set(0, 0, 0); weather.close(on); nearLamps(on); lampGlow.map = on ? core : flare; lampGlow.color.set("#ffd9a3").multiplyScalar(on ? 3 : 6); build();
     },
-    stand(info) {                                         // where you stand: beside the road near the crash, not behind a post or a sign, and out of the way of every car
-      const half = HALF[now.road], flags = new Set(now.flags.split(",").filter(Boolean)), local = now.road === "local", z = half + (local ? 0.45 : 0.1) + 0.62, rail = flags.has("railway"), side = hasSideRoad(flags), posts = [-1.9, rail ? 1.2 : 1.9];
-      const bad = x => posts.some(p => Math.abs(x - p) < 0.7) || (side && Math.abs(x) < 1.15) || (rail && Math.abs(x - TRACK) < 1.9) || (flags.has("station") && x > -3.3 && x < -1.5) || (local && Math.abs(x - 1.2) < 0.32) || (flags.has("stop") && Math.abs(x - 0.74) < 0.3) || (flags.has("give_way") && Math.abs(x + 0.74) < 0.3) || Math.hypot(x, z) > R - 0.35;
-      const x = [1.3, -1.3, 1.75, -1.75, 0.9, -0.9, 2.3, -2.3, 0.45, -0.45, 2.9, -2.9].map(o => info.x + o).find(x => !bad(x)) ?? info.x + 1.3;
-      spot = { x, z, near: z - 0.3 }; weather.root.position.set(x, 0, z); plant(); return spot;      // near: you can walk up to the guard rail, not onto the road
+    stand(info) {                                         // where you stand: at the roadside about 9 m from the crash (2 road units; a car is about 4.6 m long), with the guard rail or the kerb in front of you
+      const half = HALF[now.road], flags = new Set(now.flags.split(",").filter(Boolean)), local = now.road === "local", z = half + (local ? 0.5 : 0.6), rail = flags.has("railway"), side = hasSideRoad(flags);
+      const posts = [-1.9, rail ? 1.2 : 1.9, ...[1, 2, 3, 4, 5, 6].flatMap(i => [5.9 + 3.9 * (i - 1), -(5.9 + 3.9 * (i - 1))])], dz = z - info.z, dx = Math.sqrt(Math.max(0.36, 4 - dz * dz));      // lamp posts on the platform and along the long road
+      const bad = x => posts.some(p => Math.abs(x - p) < 0.45) || (side && Math.abs(x) < 1.15) || (rail && Math.abs(x - TRACK) < 1.9) || (flags.has("station") && x > -3.3 && x < -1.5) || (local && Math.abs(x - 1.2) < 0.32) || (flags.has("stop") && Math.abs(x - 0.74) < 0.3) || (flags.has("give_way") && Math.abs(x + 0.74) < 0.3);
+      const x = [1, -1, 1.2, -1.2, 0.8, -0.8, 1.45, -1.45, 0.6, -0.6, 1.8, -1.8].map(k => info.x + dx * k).find(x => !bad(x)) ?? info.x + dx;
+      spot = { x, z, near: half + 0.24 }; weather.root.position.set(x, 0, z); plant(); return spot;      // near: you can walk up to the guard rail, not onto the road
     },
     witness(lead, info) {                                 // the accident lanes stay empty for the cars that are coming, except drivers far enough ahead to be gone in time
       const w = crash.wreck(), th = lead + info.first;

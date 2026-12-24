@@ -51,6 +51,12 @@ export const flare = drawn(128, (x, s) => {
   for (const [at, a] of [[0, 1], [0.07, 0.9], [0.13, 0.4], [0.24, 0.13], [0.42, 0.045], [0.7, 0.012], [1, 0]]) g.addColorStop(at, `rgba(255,255,255,${a})`);
   x.fillStyle = g; x.fillRect(0, 0, s, s);
 });
+// a small bright lamp: a hard bright middle and only a thin glow around it (the bloom adds the rest); for the street view, where lamps are seen up close
+export const core = drawn(128, (x, s) => {
+  const g = x.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+  for (const [at, a] of [[0, 1], [0.09, 1], [0.15, 0.5], [0.23, 0.14], [0.36, 0.04], [0.6, 0.01], [1, 0]]) g.addColorStop(at, `rgba(255,255,255,${a})`);
+  x.fillStyle = g; x.fillRect(0, 0, s, s);
+});
 // uneven puff: smoke, clouds, fog
 export const puff = drawn(256, (x, s) => {
   for (let i = 0; i < 90; i++) {
@@ -59,8 +65,11 @@ export const puff = drawn(256, (x, s) => {
     x.fillStyle = g; x.fillRect(0, 0, s, s);
   }
 });
-// soft dark patch that sits under a car
-export const underCar = drawn(128, (x, s) => { x.filter = "blur(9px)"; x.fillStyle = "#000"; x.beginPath(); x.roundRect(s * 0.14, s * 0.2, s * 0.72, s * 0.6, 14); x.fill(); });
+// the shadow that sits under a car: a wide soft one, and a darker one right under the body, where no light gets in
+export const underCar = drawn(128, (x, s) => {
+  x.filter = "blur(10px)"; x.fillStyle = "rgba(0,0,0,.62)"; x.beginPath(); x.roundRect(s * 0.12, s * 0.17, s * 0.76, s * 0.66, 16); x.fill();
+  x.filter = "blur(4px)"; x.fillStyle = "rgba(0,0,0,.85)"; x.beginPath(); x.roundRect(s * 0.2, s * 0.27, s * 0.6, s * 0.46, 8); x.fill();
+});
 // headlight glow on the road, in front of a car
 export const pool = drawn(256, (x, s) => {
   for (const v of [0.36, 0.64]) { x.save(); x.translate(s * 0.08, s * v); x.scale(1, 0.3); const g = x.createRadialGradient(s * 0.26, 0, 0, s * 0.36, 0, s * 0.5); g.addColorStop(0, "rgba(255,255,255,.95)"); g.addColorStop(0.4, "rgba(255,255,255,.35)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(-s, -s * 3, s * 3, s * 6); x.restore(); }
@@ -72,6 +81,7 @@ export function drawn(size, paint, colour = false) {
 
 // hides everything outside the round platform, so cars drive in and out of view at its edge
 export const cutter = { value: new THREE.Matrix4() };
+export const screen = { value: 900 };                   // the height of the drawn picture in pixels (world.js keeps it up to date): small things like snowflakes are sized with it
 export function cut(m) {
   m.onBeforeCompile = s => {
     s.uniforms.uCut = cutter;
