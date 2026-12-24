@@ -3,9 +3,10 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
 import { CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import { calm, ease, smooth } from "./geo.js";
-import { SKIES } from "./assets.js";
+import { SKIES, screen } from "./assets.js";
 import { createGlobe, PICTURES } from "./earth.js";
 
 const NIGHT = new THREE.Color("#05070c"), DAY = new THREE.Color("#1a3350");
@@ -45,9 +46,12 @@ class Glow extends UnrealBloomPass {
 
 // last step for every picture: add the glow, darker corners, a little film grain, and lens blur above and below the crash in close shots
 const FILM = {
-  name: "Film", depthTest: false, depthWrite: false, uniforms: { tDiffuse: { value: null }, tGlow: { value: null }, tCloud: { value: null }, uBlur: { value: 0 }, uTime: { value: 0 }, uShape: { value: 1.7 }, uDive: { value: 0 }, uVeil: { value: 0 }, uSmooth: { value: 1 }, uAir: { value: new THREE.Color("#0b1730") } },
+  name: "Film", depthTest: false, depthWrite: false, toneMapped: false, uniforms: { uExposure: { value: 1.08 }, tDiffuse: { value: null }, tGlow: { value: null }, tCloud: { value: null }, uBlur: { value: 0 }, uTime: { value: 0 }, uShape: { value: 1.7 }, uDive: { value: 0 }, uVeil: { value: 0 }, uSmooth: { value: 1 }, uAir: { value: new THREE.Color("#0b1730") } },
   vertexShader: "varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-  fragmentShader: `uniform sampler2D tDiffuse, tGlow, tCloud; uniform float uBlur, uTime, uShape, uDive, uVeil, uSmooth; uniform vec3 uAir; varying vec2 v;
+  fragmentShader: `uniform sampler2D tDiffuse, tGlow, tCloud; uniform float uBlur, uTime, uShape, uDive, uVeil, uSmooth, uExposure; uniform vec3 uAir; varying vec2 v;
+    // the same Neutral tone mapping and sRGB step that Three.js adds when drawing to the screen, written out, because this pass may draw into a picture for the edge smoothing (SMAA)
+    vec3 neutral(vec3 c){ c *= uExposure; float x = min(c.r, min(c.g, c.b)), off = x < .08 ? x - 6.25 * x * x : .04; c -= off; float peak = max(c.r, max(c.g, c.b)); if (peak < .76) return c; float d = .24, top = 1. - d * d / (peak + d - .76); c *= top / peak; return mix(c, vec3(top), 1. - 1. / (.15 * (peak - top) + 1.)); }
+    vec3 srgb(vec3 c){ c = clamp(c, 0., 1.); return mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c)); }
     void main(){
       vec3 c = textureLod(tDiffuse, v, 0.).rgb;
       if (uSmooth > .5) {      // smooths stair steps at edges: looks along the edge and mixes the neighbours
@@ -66,8 +70,7 @@ const FILM = {
       }
       float edge = length((v - .5) * vec2(1., .86)); c *= 1. - .42 * smoothstep(.38, .86, edge);
       gl_FragColor = vec4(c, 1.);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
+      gl_FragColor.rgb = srgb(neutral(gl_FragColor.rgb));
       gl_FragColor.rgb += (fract(sin(dot(v * 913.7 + fract(uTime), vec2(12.9898, 78.233))) * 43758.5453) - .5) * .014;
     }` };
 
@@ -78,7 +81,7 @@ export function createWorld(box, { states, real, assets, onPick, onHover }) {
   const gl = renderer.getContext(), chip = gl.getExtension("WEBGL_debug_renderer_info"), weak = /intel|uhd|iris|basic render|swiftshader|llvmpipe|radeon\(tm\) graphics|vega|adreno|mali|powervr/i.test(chip ? gl.getParameter(chip.UNMASKED_RENDERER_WEBGL) : "");
   renderer.debug.checkShaderErrors = false;              // checking every new program for mistakes makes the page wait for the graphics card; the shaders are tested
   renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.08;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = !weak; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = !weak; renderer.shadowMap.type = weak ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;      // the softer kind reads the shadow picture many more times for every pixel
   box.append(renderer.domElement);
   const labels = new CSS2DRenderer();
   labels.domElement.className = "labels";
@@ -152,7 +155,7 @@ export function createWorld(box, { states, real, assets, onPick, onHover }) {
         float r = length(p); vec2 ll = uAt + vec2(p.x / cos(radians(uAt.y)), -p.y) * .062;
         measure(ll); vec3 land = groundAt(ll); float sea = gSea;      // with the snow and the plants of the chosen month
         vec3 glow = cityGlow(ll);
-        vec3 dark = vec3(.004, .01, .028) + land * vec3(.05, .085, .19) + lights(ll) * .85 + glow * vec3(1., .5, .18) * .16;
+        vec3 dark = vec3(.004, .01, .028) + land * vec3(.05, .085, .19) + lights(ll) * 1.25 + glow * vec3(1., .5, .18) * .16;
         vec3 c = mix(dark, mix(land * 1.5, vec3(.008, .035, .09), sea) * uSunlight, uLight.x);
         vec2 q = uAt + vec2(p.x, -p.y) * .034 + vec2(uTime * .012, 0.); float k = cloudAt(q) * .55 + .75 * smoothstep(.42, .8, texture2D(tCloud, q * vec2(.05, .08)).r * .65 + texture2D(tCloud, q * vec2(.13, .2)).r * .35) * uLight.w;
         float relief = texture2D(tCloud, q * vec2(.05, .08)).r - texture2D(tCloud, (q + vec2(.12, .1)) * vec2(.05, .08)).r;
@@ -164,11 +167,13 @@ export function createWorld(box, { states, real, assets, onPick, onHover }) {
   // the scene is drawn once into a picture, then glow and film are added in a single step
   const road = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: weak ? 0 : 4 }), above = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });      // the Earth needs no costly edge smoothing
   const bloom = new Glow(new THREE.Vector2(4, 4), 0.42, 0.55, 0.62), film = new THREE.ShaderMaterial(FILM), quad = new FullScreenQuad(film); film.uniforms.tCloud.value = assets.earth.us_clouds;
+  // the road gets its edges smoothed by SMAA after the film pass: thin rails, lines and car edges stop looking like stairs. The Earth is round and soft, its own cheap smoothing is enough
+  const final = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }), smaa = new SMAAPass(4, 4); smaa.renderToScreen = true;
   function draw(scene, camera) {
-    const picture = scene === globe.scene ? above : road; film.uniforms.uSmooth.value = picture.samples ? 0 : 1;
+    const picture = scene === globe.scene ? above : road, edges = picture === road; film.uniforms.uSmooth.value = picture.samples || edges ? 0 : 1;
     renderer.setRenderTarget(picture); renderer.render(scene, camera);
     film.uniforms.tDiffuse.value = picture.texture; film.uniforms.tGlow.value = bloom.from(renderer, picture.texture);
-    renderer.setRenderTarget(null); quad.render(renderer);
+    if (edges) { renderer.setRenderTarget(final); quad.render(renderer); smaa.render(renderer, null, final); } else { renderer.setRenderTarget(null); quad.render(renderer); }
   }
 
   // ---------- camera ----------
@@ -182,8 +187,9 @@ export function createWorld(box, { states, real, assets, onPick, onHover }) {
   const speed = { sum: 0, n: 0, level: 0, wait: 3, last: performance.now(), simpler: [] };
   function resize() {
     const w = box.clientWidth, h = box.clientHeight;
-    sharp = Math.min(devicePixelRatio, limit, Math.sqrt((weak ? 1.1e6 : 1.7e6) / (w * h))) * (speed.level ? 0.75 : 1); renderer.setPixelRatio(sharp);
-    renderer.setSize(w, h); for (const p of [road, above]) p.setSize(Math.round(w * sharp), Math.round(h * sharp)); { const k = weak ? 0.42 : 0.55; bloom.setSize(w * sharp * k, h * sharp * k); } labels.setSize(w, h); film.uniforms.uShape.value = w / h;
+    // at the roadside you look closely, so the picture gets every pixel of the screen (up to twice its size on sharp screens); the speed check gives some back if the computer is slow
+    const most = cam.street ? (weak ? 1.45e6 : 4.2e6) : (weak ? 1.1e6 : 1.7e6); sharp = Math.min(devicePixelRatio, cam.street ? 2 : limit, Math.sqrt(most / (w * h))) * (speed.level ? 0.75 : 1); renderer.setPixelRatio(sharp);
+    renderer.setSize(w, h); for (const p of [road, above, final]) p.setSize(Math.round(w * sharp), Math.round(h * sharp)); smaa.setSize(Math.round(w * sharp), Math.round(h * sharp)); screen.value = Math.round(h * sharp); { const k = weak ? 0.42 : 0.55; bloom.setSize(w * sharp * k, h * sharp * k); } labels.setSize(w, h); film.uniforms.uShape.value = w / h;
     globe.pixels(h * sharp / (2 * Math.tan(18 * Math.PI / 180)));
     room();
   }
@@ -216,7 +222,7 @@ export function createWorld(box, { states, real, assets, onPick, onHover }) {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
     if (!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate = ++frames % 3 === 0;
     watch(); film.uniforms.uTime.value = calm ? 0 : t;
-    const soft = calm ? 1 : Math.min(1, dt * 3), d = dome.material.uniforms, space = cam.space || cam.hold, flash = globe.frame(dt, t); film.uniforms.uDive.value = space ? globe.state.warp : cam.dive; bloom.threshold += ((space ? 0.55 : light.bloom) - bloom.threshold) * (cam.cut ? 1 : soft); bloom.strength = space ? 0.62 : 0.42; cam.cut = false;
+    const soft = calm ? 1 : Math.min(1, dt * 3), d = dome.material.uniforms, space = cam.space || cam.hold, flash = globe.frame(dt, t); film.uniforms.uDive.value = space ? globe.state.warp : cam.dive; bloom.threshold += ((space ? 0.55 : light.bloom) - bloom.threshold) * (cam.cut ? 1 : soft); bloom.strength = space ? 0.62 : cam.street ? 0.3 : 0.42; cam.cut = false;
     if (space) { film.uniforms.uBlur.value = 0; draw(globe.scene, globe.camera); globe.labels.render(globe.scene, globe.camera); return; }
     d.uMix.value.lerp(light.mix, soft); d.uTint.value.lerp(light.tint, soft); d.uHaze.value.lerp(light.haze, soft); if (cam.street) scene.fog.color.copy(horizon(d.uLow.value)); below.material.uniforms.uLight.value.lerp(light.land, soft); below.material.uniforms.uSunlight.value.lerp(light.sun, soft);
     film.uniforms.uBlur.value += (cam.blur - film.uniforms.uBlur.value) * soft;
@@ -232,7 +238,7 @@ export function createWorld(box, { states, real, assets, onPick, onHover }) {
     for (const p of parts) p(dt, t);
     if (!cam.drive) controls.update();
     cam.shake = Math.max(0, cam.shake - dt * 1.6);
-    jolt.randomDirection().multiplyScalar(calm ? 0 : cam.shake * (cam.drive ? 0.05 : 0.35));      // standing at the roadside, the ground shakes only a little
+    jolt.randomDirection().multiplyScalar(calm || cam.drive ? 0 : cam.shake * 0.35);      // at the roadside your own eyes shake instead (eye.js)
     camera.position.add(jolt); draw(scene, camera); labels.render(scene, camera); camera.position.sub(jolt);
   });
 
@@ -253,7 +259,7 @@ export function createWorld(box, { states, real, assets, onPick, onHover }) {
     THREE, scene, camera, controls, globe, cam, sky, sun, stars, canvas: renderer.domElement, labels: labels.domElement, veil, show,
     setAir(color) { film.uniforms.uAir.value.set(color); }, landAt(lat, lng) { below.material.uniforms.uAt.value.set(lng, lat); },
     street(on, haze = 0.03) {                             // standing at the roadside: a wider lens, the land far below is not needed, and the air hides the end of the road
-      cam.street = on; below.visible = !on; scene.fog.density = on ? haze : 0.0026; camera.fov = on ? 60 : 42; controls.enabled = !on && !cam.space; dome.material.uniforms.uStreet.value = on ? 1 : 0; if (!on) scene.fog.color.copy(scene.background); room();
+      cam.street = on; below.visible = !on; scene.fog.density = on ? haze : 0.0026; camera.fov = on ? 60 : 42; controls.enabled = !on && !cam.space; dome.material.uniforms.uStreet.value = on ? 1 : 0; if (!on) scene.fog.color.copy(scene.background); resize();
     },
     onFrame: f => parts.push(f), fly,
     arrived: () => new Promise(done => { cam.waiting.push(done); }),      // resolves when the camera has stopped flying
@@ -278,7 +284,7 @@ export function createWorld(box, { states, real, assets, onPick, onHover }) {
       await ready(waiting, most);
     },
     quiet, hurry() { cam.hurry = true; },
-    async first(list) { for (const t of list) { renderer.initTexture(t); await new Promise(requestAnimationFrame); } globe.frame(0, 0); draw(globe.scene, globe.camera); },      // sends the big pictures to the graphics card one by one, then draws once behind the loading page
+    async first(list) { for (const t of list) { renderer.initTexture(t); await new Promise(requestAnimationFrame); } globe.frame(0, 0); draw(globe.scene, globe.camera); film.uniforms.uSmooth.value = 0; renderer.setRenderTarget(final); quad.render(renderer); smaa.render(renderer, null, final); },      // sends the big pictures to the graphics card one by one, then draws once behind the loading page, with the road's edge smoothing too: its programs take a moment to make, better now than at the first crash
     // while the clouds cover the picture: anything new on the road (another weather, the long road of the street view) is prepared before the road is drawn, so the first picture of it cannot freeze
     async settle() { cam.hold = true; try { await this.compile(false, 6000); } finally { cam.hold = false; } },
     look() { eye.layers.enableAll(); renderer.setRenderTarget(tiny); renderer.render(scene, eye); renderer.setRenderTarget(null); },

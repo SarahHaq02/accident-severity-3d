@@ -25,6 +25,7 @@
     <div class="tools">
       <span id="live" class="live" role="status"><i></i><span></span></span>
       <button id="sound" type="button" class="icon" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4Z"/><path class="waves" d="M15 9a4 4 0 0 1 0 6M17.5 6.5a8 8 0 0 1 0 11"/><path class="cross" d="m15.5 9.5 5 5M20.5 9.5l-5 5"/></svg></button>
+      <button id="clean" type="button" class="icon" aria-pressed="false" aria-label="Hide the panels" title="Hide the panels (H)"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="open" d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle class="open" cx="12" cy="12" r="2.6"/><path class="shut" d="M3.5 3.5l17 17M10.4 6.1A9.7 9.7 0 0 1 12 6c6 0 9.5 6 9.5 6a16.6 16.6 0 0 1-2.8 3.5M6.6 7.7C4.1 9.4 2.5 12 2.5 12s3.5 6 9.5 6a9.2 9.2 0 0 0 3.9-.9M9.9 10a2.6 2.6 0 0 0 4 3.3"/></svg></button>
       <button id="full" type="button" class="icon" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg></button>
     </div>
   </header>
@@ -117,13 +118,13 @@
 
 
     <div id="street" class="street" hidden>
-      <p class="onair"><b><i></i>LIVE</b><span id="street-where"></span></p>
+      <p class="onair"><b><i></i>LIVE SIMULATION</b><span id="street-where"></span></p>
       <button id="street-leave" type="button" class="leave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>Back to the globe</button>
       <p id="street-hint" class="street-hint"></p>
       <section id="street-card" class="street-card" aria-live="polite" hidden>
         <p id="street-story" class="street-story"></p>
         <div id="street-answers" class="street-answers"></div>
-        <div class="street-act"><button id="street-again" type="button">Watch again</button><button id="street-hide" type="button" class="flat">Hide</button></div>
+        <div class="street-act"><button id="street-again" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/></svg>Replay</button><button id="street-hide" type="button" class="flat">Hide</button></div>
       </section>
     </div>
 

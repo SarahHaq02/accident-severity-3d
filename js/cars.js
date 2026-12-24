@@ -1,7 +1,7 @@
 // Real vehicle models with shiny paint, turning wheels and working lights. Every car drives towards +x.
 import * as THREE from "three";
 import { TessellateModifier } from "three/addons/modifiers/TessellateModifier.js";
-import { cut, flare, pool, underCar } from "./assets.js";
+import { core, cut, flare, pool, underCar } from "./assets.js";
 
 // where the lamps are on each model: [headlight height, tail light height, distance from the middle]
 const LAMPS = { hatch: [0.18, 0.235, 0.165], suv: [0.26, 0.27, 0.2], pickup: [0.235, 0.25, 0.205], sedan: [0.17, 0.215, 0.165], ambulance: [0.25, 0.17, 0.22] };
@@ -59,6 +59,8 @@ export function lights(car, dark, braking, inside) {
   u.heads.forEach(h => { h.visible = on && inside(u.long / 2); }); u.tails.forEach(t => { t.visible = (on || braking) && inside(-u.long / 2); t.material = braking ? BRAKE : TAIL; });
   u.beams.forEach(b => { b.visible = on && inside(u.long / 2 + 1.1); }); u.glow.visible = on && inside(u.long / 2);
 }
+// from the roadside the lamps are small bright points with a thin glow; seen from high above the platform they need the wider glow to show at all
+export const nearLamps = on => { for (const m of [HEAD, TAIL, BRAKE, AMBER, RED, BLUE]) m.map = on ? core : flare; };
 export const setBeams = (strength, wet) => { BEAM.uniforms.uOn.value = strength; POOL.opacity = wet ? 0.75 : 0.6; };
 
 export function flashers(car, kind) {                    // hazard lamps on a crashed car, or the bar on the ambulance

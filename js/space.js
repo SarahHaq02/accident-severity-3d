@@ -121,7 +121,7 @@ export function createSpace({ maps, stars }, base, R) {
   const track = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 256 }, (_, i) => orbit(i / 256 * Math.PI * 2, new THREE.Vector3()))), new THREE.LineBasicMaterial({ color: "#9db6ff", transparent: true, opacity: 0, depthWrite: false }));
   world.add(track); const moonName = name("Moon", world);
 
-  // from far, a soft blue glow all round the Earth, as in the famous pictures of the whole Earth; the Earth hides the middle of it
+  // from far, a faint blue glow all round the Earth; the Earth hides the middle of it. Kept faint: in NASA's photos the air is only a thin line (earth.js)
   const glow = document.createElement("canvas"); glow.width = glow.height = 256;
   { const x = glow.getContext("2d"), g = x.createRadialGradient(128, 128, 0, 128, 128, 128); for (const [at, a] of [[0, 0], [0.7, 0], [0.755, 0.9], [0.8, 0.42], [0.88, 0.12], [1, 0]]) g.addColorStop(at, `rgba(255,255,255,${a})`); x.fillStyle = g; x.fillRect(0, 0, 256, 256); }
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(glow), color: "#3f7dff", transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
@@ -209,7 +209,7 @@ export function createSpace({ maps, stars }, base, R) {
       for (const b of big) { if (!b.label.visible) continue; if (named.some(o => Math.abs(o[0] - b.at2[0]) < 74 && Math.abs(o[1] - b.at2[1]) < 30)) b.label.visible = false; else named.push(b.at2); }
 
       // the Moon on its orbit
-      const on = far > 0.01; moon.visible = track.visible = halo.visible = on; halo.material.opacity = 0.42 * far; moonName.visible = false; line.visible = on && span > 0; line.material.uniforms.uA.value = 0.09 * far;
+      const on = far > 0.01; moon.visible = track.visible = halo.visible = on; halo.material.opacity = 0.1 * far; moonName.visible = false; line.visible = on && span > 0; line.material.uniforms.uA.value = 0.09 * far;
       if (on) {
         orbit(1.1 + time * Math.PI * 2 / MOON.trip, moon.position); moon.lookAt(O); moon.updateMatrixWorld();
         moon.material.uniforms.uFade.value = far; moon.material.uniforms.uL.value.copy(S).applyQuaternion(q.copy(moon.quaternion).invert());

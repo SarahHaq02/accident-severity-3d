@@ -9,7 +9,7 @@ import { createEye } from "./eye.js";
 import { sound } from "./sound.js";
 
 const wait = ms => new Promise(done => setTimeout(done, ms));
-const HAZE = { clear: 0.026, cloudy: 0.03, rain: 0.042, storm: 0.05, snow: 0.048, fog: 0.085 };      // how thick the air is in the street view: it hides the far end of the road
+const HAZE = { clear: 0.032, cloudy: 0.038, rain: 0.052, storm: 0.06, snow: 0.068, fog: 0.095 };      // how thick the air is in the street view: it hides the far end of the road
 
 export async function createMap(box, { states, real, assets, onPick, onHover, onStop, onStory, onView }) {
   const world = createWorld(box, { states, real, assets, onPick, onHover }), { scene, camera, controls, globe, cam, canvas } = world;
@@ -18,7 +18,7 @@ export async function createMap(box, { states, real, assets, onPick, onHover, on
   // in the street view a sound comes from where it happens, as you are turned
   const here = (pan, x, z) => (view.street && x !== undefined ? eye.hear(x, z)[0] : pan);
   const spot = new THREE.Group(), road = createRoad(assets, {
-    skid(weather, pan, x, z) { pan = here(pan, x, z); if (weather === "snow") sound.play("whoosh", 0.3, pan, 0.62); else sound.play("skid", ["rain", "storm"].includes(weather) ? 0.12 : 0.2, pan, 0.85 + Math.random() * 0.25); },
+    skid(weather, pan, x, z) { if (view.street && x !== undefined) eye.attend(x, z); pan = here(pan, x, z); if (weather === "snow") sound.play("whoosh", 0.3, pan, 0.62); else sound.play("skid", ["rain", "storm"].includes(weather) ? 0.12 : 0.2, pan, 0.85 + Math.random() * 0.25); },
     crash(power, pan, x, z) { pan = here(pan * 0.7, x, z); sound.play("crash", 1.25 * power, pan, power === 1 ? 1 : 0.9 + Math.random() * 0.35); if (cam.blur || view.street) cam.shake = Math.max(cam.shake, 0.75 * power); },
     passby(x, z, v) { if (!view.street) return; const [pan, near] = eye.hear(x, z); sound.play("passby", 0.05 + 0.32 * near, pan, 0.8 + v * 0.07 + Math.random() * 0.12); },
     horn() { sound.horn(); }, treefall() { sound.play("thunder2", 0.4, 0.4, 1.5); sound.play("crash", 0.35, 0.4, 0.5); cam.shake = Math.max(cam.shake, 0.3); }, thunder: () => sound.thunder() });
