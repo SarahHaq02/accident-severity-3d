@@ -26,6 +26,9 @@ const FLEET = [["sedan", "#f4f7fa"], ["suv", "#4a5a6e"], ["pickup", "#6f93c4"], 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...extra });
 const box = (w, h, d, m, x = 0, y = 0, z = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = h > 0.1; b.receiveShadow = true; return b; };
 const reach = (z, r = R - 0.05) => Math.sqrt(Math.max(0, r * r - z * z));
+// the guard rail's W-beam: the steel sheet's shape as (height, depth) in metres, depth from the post side towards the road; raised .03 m and turned into road units (1 unit is about 4.6 m)
+const W_BEAM = [[0.44, 0], [0.455, 0.028], [0.5, 0.075], [0.525, 0.078], [0.565, 0.03], [0.59, 0.012], [0.615, 0.012], [0.64, 0.03], [0.68, 0.078], [0.705, 0.075], [0.75, 0.028], [0.765, 0]].map(([h, d]) => [(h + 0.03) / 4.6, d / 4.6]);
+const POST = 2 / 4.6, BEAM_MID = (W_BEAM[0][0] + W_BEAM.at(-1)[0]) / 2;      // a post every 2 m; the height of the middle of the beam
 const glowing = (color, power) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
 const seeded = text => { let h = 2166136261; for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; };      // the same place gets the same trees every time
 
@@ -148,6 +151,34 @@ export function createRoad(assets, events) {
   const paintOn = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };      // road paint lies flat on the tarmac and always wins over it
   const white = mat("#d9dde0", { roughness: 0.7, ...paintOn }), yellow = mat("#d7a21f", { roughness: 0.7, ...paintOn }), steel = mat("#8d969f", { metalness: 0.75, roughness: 0.38 }), dark = mat("#15181c", { roughness: 0.5 }), red = mat("#b5403a", { roughness: 0.75, ...paintOn });
   const kerb = mat("#9a9b98", { roughness: 0.9 }), heap = mat("#aeb8c3", { roughness: 1 }); let banks = [], tracks = [];
+  // the guard rail: galvanised steel with faint dirt that runs down from the folds, on steel posts with a dark spacer block; an orange reflector on every fourth post
+  const grime = drawn(128, (x, s) => {
+    const img = x.createImageData(s, s);
+    for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) {
+      const v = 1 - j / s, u = i / s, streak = 0.5 + 0.5 * Math.sin(u * 37 + Math.sin(u * 11) * 3) * Math.sin(u * 13 + 1.3), low = Math.max(0, 0.4 - v) * 1.4, fold = 0.5 + 0.5 * Math.cos(v * Math.PI * 4);
+      const a = 0.93 - 0.2 * low - 0.07 * fold * streak - 0.05 * Math.random(), k = (j * s + i) * 4; img.data[k] = img.data[k + 1] = img.data[k + 2] = a * 255; img.data[k + 3] = 255;
+    }
+    x.putImageData(img, 0, 0);
+  }, true);
+  grime.wrapS = THREE.RepeatWrapping;
+  const galv = mat("#c9ced3", { map: grime, metalness: 0.88, roughness: 0.34, side: THREE.DoubleSide }), postSteel = mat("#b9bfc5", { metalness: 0.6, roughness: 0.5 });
+  const spacer = mat("#5d6268", { metalness: 0.4, roughness: 0.6 }), amber = mat("#ff8f2a", { emissive: "#ff6a00", emissiveIntensity: 0.45, roughness: 0.4 });
+  function beam(x0, x1, z, s) {                       // one length of W-beam from x0 to x1; its back is at z and it bulges towards the road (s: the side of the road it stands on)
+    const pos = [], nor = [], uv = [], index = [], n = W_BEAM.length;
+    W_BEAM.forEach(([y, d], k) => {
+      const [y0, d0] = W_BEAM[Math.max(0, k - 1)], [y1, d1] = W_BEAM[Math.min(n - 1, k + 1)], ty = y1 - y0, tz = -s * (d1 - d0), l = Math.hypot(ty, tz) || 1;
+      let ny = -tz / l, nz = ty / l; if (nz * -s < 0) { ny = -ny; nz = -nz; }      // the normal of the face that looks at the road
+      for (const x of [x0, x1]) { pos.push(x, y, z - s * d); nor.push(0, ny, nz); uv.push(x / 2, k / (n - 1)); }
+    });
+    for (let k = 0; k < n - 1; k++) { const a = 2 * k, b = a + 1, c = a + 2, e = a + 3; if ((x1 - x0) * s > 0) index.push(a, c, b, b, c, e); else index.push(a, b, c, b, e, c); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index);
+    const m = new THREE.Mesh(g, galv); m.castShadow = m.receiveShadow = true; m.userData.own = true; return m;
+  }
+  function post(x, z, s, k) {                         // a post, the block between it and the beam, and on every fourth post a reflector on top
+    const top = W_BEAM.at(-1)[0] - 0.004, out = [box(0.022, top, 0.033, postSteel, x, top / 2, z + s * 0.0495), box(0.022, 0.078, 0.033, spacer, x, BEAM_MID, z + s * 0.0165)];
+    if (k % 4 === 0) out.push(box(0.016, 0.012, 0.03, amber, x, top + 0.006, z + s * 0.0495));
+    out.forEach(o => { o.userData.own = true; }); return out;
+  }
   // snow on the road: grey slush over each lane, except in the two tracks the wheels keep clear; there the wet road shows and the lamps shine in it
   const slushes = new Map(), slushPlane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   function slush(lane) {                                  // one picture per lane width; the tracks wander a little and the slush is uneven along the lane (both repeat without a seam)
@@ -205,8 +236,8 @@ export function createRoad(assets, events) {
     if (now.road === "local") { if (free(-1.75, -2.55, 0.8)) add(prop("house1", -1.75, -2.55, 0.72)); if (free(1.8, -2.55, 0.6)) add(prop("house3", 1.8, -2.55, 0.78)); add(prop("hydrant", 1.2, half + 0.32, 1.1)); }
     else for (const s of [-1, 1]) {
       const z = s * (half + 0.12), n = reach(z) - 0.2, holes = [...(side && s > 0 ? [[-0.62, 0.62]] : []), ...(rail ? [[TRACK - 0.5, TRACK + 0.5]] : []), [n, n]]; let from = -n;
-      for (const [a, b] of holes) { const to = Math.min(a, n); if (to > from) for (const y of [0.17, 0.215]) add(own(box(to - from, 0.028, 0.02, steel, (from + to) / 2, y, z))); from = b; }
-      for (let x = -Math.floor(n / 0.5) * 0.5; x <= n; x += 0.5) if (!holes.some(([a, b]) => x > a - 0.02 && x < b + 0.02)) add(own(box(0.03, 0.23, 0.04, steel, x, 0.115, z + s * 0.03)));
+      for (const [a, b] of holes) { const to = Math.min(a, n); if (to > from) add(beam(from, to, z, s)); from = b; }
+      for (let k = Math.ceil(-n / POST); k * POST <= n; k++) { const x = k * POST; if (!holes.some(([a, b]) => x > a - 0.02 && x < b + 0.02)) add(...post(x, z, s, k)); }
     }
     wide = now.street ? widen({ half, lanes, side, rail, add, own, flat, line, kind, city }) : [];
     if (now.name) { const z = -half - (now.road === "local" ? 0.42 : 0.62), y = now.road === "local" ? 1.5 : 1.6, s = own(sign(now.name)); s.position.set(0, y, z); s.scale.setScalar(now.road === "local" ? 0.82 : 1); add(s); for (const x of [-0.8, 0.8]) add(own(box(0.05, y, 0.05, steel, x, y / 2, z - 0.05))); }
@@ -258,7 +289,7 @@ export function createRoad(assets, events) {
         if (Math.abs(z) < 0.01) { if (now.road !== "interstate") for (const o of [-0.035, 0.035]) { const a = reach(0) - 0.03; line(FAR - a, 0.022, yellow, s * (FAR + a) / 2, o); } continue; }
         for (let x = 3.6; x <= FAR; x += 0.9) if (x >= reach(z) - 0.25) line(0.42, 0.028, white, s * x, z);
       }
-      if (now.road !== "local") for (const k of [-1, 1]) { const z = k * (half + 0.12), n = reach(z) - 0.2; for (const y of [0.17, 0.215]) add(own(box(FAR - n, 0.028, 0.02, steel, s * (FAR + n) / 2, y, z))); for (let x = Math.ceil(n / 0.5 + 0.01) * 0.5; x <= FAR; x += 0.5) add(own(box(0.03, 0.23, 0.04, steel, s * x, 0.115, z + k * 0.03))); }
+      if (now.road !== "local") for (const k of [-1, 1]) { const z = k * (half + 0.12), n = reach(z) - 0.2; add(beam(s * n, s * FAR, z, k)); for (let i = Math.floor(n / POST) + 1; i * POST <= FAR; i++) add(...post(s * i * POST, z, k, i)); }      // the same rail as on the platform, so no seam shows
       if (now.road === "interstate") for (let x = 4.43; x < FAR; x += 0.86) far.add(prop("barrier", s * x, 0, 0.98));
       if (rail) { const a = reach(TRACK) - 0.05; for (const x of [TRACK - 0.15, TRACK + 0.15]) add(own(box(0.035, 0.03, FAR - a, rails, x, 0.045, s * (FAR + a) / 2))); for (let z = 3.4 + 0.28; z <= FAR; z += 0.28) add(own(box(0.52, 0.03, 0.11, wood, TRACK, 0.015, s * z))); }
       for (let x = 5.9; x < FAR - 2; x += 3.9) for (const k of [-1, 1]) { const z = k * (half + 0.3), g = new THREE.Sprite(nearGlow); far.add(prop("lamp", s * x, z, 2.55, k > 0 ? Math.PI : 0)); g.position.set(s * x, 1.6, z - k * 0.52); g.scale.setScalar(0.6); g.userData.lamp = true; add(g); }
@@ -373,7 +404,8 @@ export function createRoad(assets, events) {
       const half = HALF[now.road], flags = new Set(now.flags.split(",").filter(Boolean)), local = now.road === "local", z = half + (local ? 0.5 : 0.6), rail = flags.has("railway"), side = hasSideRoad(flags);
       const posts = [-1.9, rail ? 1.2 : 1.9, ...[1, 2, 3, 4, 5, 6].flatMap(i => [5.9 + 3.9 * (i - 1), -(5.9 + 3.9 * (i - 1))])], dz = z - info.z, dx = Math.sqrt(Math.max(0.36, 4 - dz * dz));      // lamp posts on the platform and along the long road
       const bad = x => posts.some(p => Math.abs(x - p) < 0.45) || (side && Math.abs(x) < 1.15) || (rail && Math.abs(x - TRACK) < 1.9) || (flags.has("station") && x > -3.3 && x < -1.5) || (local && Math.abs(x - 1.2) < 0.32) || (flags.has("stop") && Math.abs(x - 0.74) < 0.3) || (flags.has("give_way") && Math.abs(x + 0.74) < 0.3);
-      const x = [1, -1, 1.2, -1.2, 0.8, -0.8, 1.45, -1.45, 0.6, -0.6, 1.8, -1.8].map(k => info.x + dx * k).find(x => !bad(x)) ?? info.x + dx;
+      const pick = [1, -1, 1.2, -1.2, 0.8, -0.8, 1.45, -1.45, 0.6, -0.6, 1.8, -1.8].map(k => info.x + dx * k).find(x => !bad(x)) ?? info.x + dx;
+      const mid = (Math.round(pick / POST - 0.5) + 0.5) * POST, x = local || bad(mid) ? pick : mid;      // halfway between two guard rail posts, so no post stands right in front of you
       spot = { x, z, near: half + 0.24 }; weather.root.position.set(x, 0, z); plant(); return spot;      // near: you can walk up to the guard rail, not onto the road
     },
     witness(lead, info) {                                 // the accident lanes stay empty for the cars that are coming, except drivers far enough ahead to be gone in time
