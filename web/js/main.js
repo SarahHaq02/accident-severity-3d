@@ -275,7 +275,7 @@ async function start() {
   presets = p; cells = history; $("intro-note").textContent = "Preparing the scene";
   $("weather").innerHTML = radios("weather", Object.keys(presets).map(w => [w, icon(ICONS[w]) + cap(w)]), "clear");
   $("road").innerHTML = radios("road", Object.entries(ROADS), "highway");
-  $("month").innerHTML = MONTHS.map((m, i) => `<option value="${i + 1}" ${i === 5 ? "selected" : ""}>${m}</option>`).join("");
+  $("month").innerHTML = MONTHS.map((m, i) => `<option value="${i + 1}" ${i === 11 ? "selected" : ""}>${m}</option>`).join("");      // the site opens on a December evening at 5:30 pm, so the sunset line crosses the United States on the first view
   $("weekday").innerHTML = DAYS.map((d, i) => `<option value="${i}" ${i === 5 ? "selected" : ""}>${d}</option>`).join("");
   $("flags").innerHTML = Object.entries(FLAGS).map(([k, t]) => `<label><input type="checkbox" value="${k}"><span>${t}</span></label>`).join("");
   $("numbers").innerHTML = Object.entries(NUMBERS).map(([k, [t, lo, hi]]) => `<label>${t}<input id="${k}" type="number" step="any" min="${lo}" max="${hi}" required></label>`).join("");
