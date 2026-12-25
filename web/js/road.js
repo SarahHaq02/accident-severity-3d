@@ -375,7 +375,7 @@ export function createRoad(assets, events) {
     const wet = ["rain", "storm"].includes(now.weather), { kind, snow: cover = 0, rest = 0 } = land(), snow = now.weather === "snow" || (cover > 0.5 && !wet), on = now.dark > 0.3;      // snow lies on the ground in a snowy month even when it is not snowing, but not in rain: a rain storm over white ground looks wrong
     lampLight.forEach(l => { l.intensity = on ? 16 : 0; }); fill.userData.base = fill.intensity = 14 + 26 * now.dark; warm.value = on ? 1 : 0; windowLight(on); tree.visible = now.weather === "storm"; tree.position.z = -HALF[now.road] - 0.5; tree.scale.y = (Math.min(HALF[now.road] + 0.25, -HALF[now.road] + 3) + HALF[now.road] + 0.75) / 1.1; snowy.value = snow ? 1 : 0;
     street.children.forEach(o => { if (o.userData.lamp) o.visible = on; }); setBeams(on ? (now.weather === "fog" ? 0.5 : wet ? 0.3 : now.weather === "snow" ? 0.21 : 0.17) : 0, wet);
-    ground.map = snow ? tex.snow : tex.grass; ground.normalMap = snow ? tex.snow_n : tex.grass_n; ground.color.set(snow ? "#eef3f8" : LAND[kind][0]); if (wet && !snow) ground.color.multiply(tint.set("#a7aa98")); dry.value = snow ? 0 : Math.max(LAND[kind][1], rest * 0.55); grass.visible = !snow; scenery.night(on);
+    ground.map = snow ? tex.snow : tex.grass; ground.normalMap = snow ? tex.snow_n : tex.grass_n; ground.color.set(snow ? "#eef3f8" : LAND[kind][0]); if (wet && !snow) ground.color.multiply(tint.set("#a7aa98")); dry.value = snow ? 0 : Math.max(LAND[kind][1], rest * 0.55); grass.visible = !snow; scenery.night(on, !!now.street);
     if (painted !== kind + rest.toFixed(1)) paintGrass();
     tar.color.set(snow ? (now.street ? "#7d858e" : "#b9c2cc") : wet ? "#6f757c" : "#ffffff"); tar.roughness = wet ? 0.34 : snow ? (now.street ? 0.38 : 0.62) : 0.92; verge.color.set(snow ? "#dfe5ec" : wet ? "#6b665b" : "#a59d8c");
     if (mirror) { mirror.visible = wet && quality.reflect; mirror.material.uniforms.uWet.value = wet ? 1 : 0; }
@@ -467,6 +467,6 @@ export function createRoad(assets, events) {
       const z = HALF[now.road] / 2, side = reach(z, EDGE), left = w[0] - 0.15 + side, right = side - w[1] - 0.15, dir = left >= right ? 1 : -1;      // the side of the wreck with more free road
       jam.show(a, b, { dir, z: dir * z, start: dir > 0 ? w[0] - 0.15 : w[1] + 0.15, unit: Math.min(0.9, (Math.max(left, right) - 0.3) / 4) });
     },
-    simpler() { quality.reflect = false; wornOn.value = 0; light(); },
+    simpler() { quality.reflect = false; wornOn.value = 0; scenery.simpler(); light(); },
   };
 }
