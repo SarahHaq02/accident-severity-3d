@@ -8,12 +8,12 @@ const ACROSS = 10, UP = 16;                               // windows across and 
 const BAY = 0.24, FLOOR = 0.3;                            // one window and one floor in road units (a car is about 1 unit long)
 const FACADES = ["brick-1", "concrete", "glass"];         // photo facades in assets/facades: colour (_a), lit windows (_e), roughness (_r) and height (_h); three, to keep the frame rate
 const farAir = { value: 0 };                              // how strongly far buildings fade into the air: only at the roadside, where the city reaches the horizon
-async function picture(url, colour) {                     // decoded beside the page, like the other pictures (assets.js)
+export async function picture(url, colour) {                     // decoded beside the page, like the other pictures (assets.js)
   const answer = await fetch(url); if (!answer.ok) throw new Error(`${url} is missing`);
   const t = new THREE.Texture(await createImageBitmap(await answer.blob(), { imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" }));
   t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (colour) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
 }
-function hazy(m) {                                        // far buildings fade into the colour of the air at the horizon (the fog colour follows HORIZON in world.js)
+export function hazy(m) {                                        // far buildings fade into the colour of the air at the horizon (the fog colour follows HORIZON in world.js)
   const before = m.onBeforeCompile, key = m.customProgramCacheKey;
   m.onBeforeCompile = (s, r) => {
     before.call(m, s, r); s.uniforms.uFar = farAir;

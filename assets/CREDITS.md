@@ -15,6 +15,8 @@ Everything here is CC0 or public domain, so it may be used and changed freely, e
 | `space/moon` | NASA Scientific Visualization Studio, CGI Moon Kit (Ernie Wright): LRO colour and LOLA heights, https://svs.gsfc.nasa.gov/4720, public domain. Changes: made smaller, heights put in the alpha channel. Made by `src/make_space_data.py` |
 | `space/jupiter`, `saturn`, `saturn_ring`, `mars`, `venus` | Solar System Scope, https://www.solarsystemscope.com/textures/, CC BY 4.0. Changes: made smaller. Made by `src/make_space_data.py` |
 | `../data/accidents.bin` | 90,000 accidents picked at random from US Accidents (Moosavi et al., CC BY-NC-SA 4.0): place, local time, year and severity. Made by `src/make_globe_data.py` |
+| `street/` (brick, plaster, concrete and pavement, the walls and pavements of the city street) | Poly Haven, https://polyhaven.com, CC0, from the design package. Changes: only the colour pictures are used, made smaller (512 pixels) |
+| `facades/` | Generated for this project (design package) |
 | `sky/`, `tex/` | Poly Haven, https://polyhaven.com: kloppenheim_02, qwantani_dusk_2, kloofendal_48d_partly_cloudy, kloofendal_overcast, clean_asphalt, asphalt_04, leafy_grass, snow_02 |
 | `sound/traffic`, `wind` | IgnasD, https://opengameart.org/content/high-traffic-road-sounds and /content/wind |
 | `sound/rain` | Ylmir, https://opengameart.org/content/rain-loopable |

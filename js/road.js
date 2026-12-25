@@ -11,6 +11,7 @@ import { crossbuck, roadSign, shelter, shop, speedBump, windowLight } from "./ne
 import { TRACK, TREE, hasSideRoad } from "./scenes.js";
 import { createWeather } from "./weather.js";
 import { makeScenery } from "./scenery.js";
+import { makeBlock } from "./block.js";
 
 const LANES = { local: [-0.42, 0.42], highway: [-1.06, -0.42, 0.42, 1.06], interstate: [-1.68, -1.05, -0.42, 0.42, 1.05, 1.68] };
 const SPEED = { local: 1.5, highway: 2.6, interstate: 3.6 };
@@ -169,7 +170,7 @@ export function createRoad(assets, events) {
     };
     m.customProgramCacheKey = () => "snow" + windows + /bark|house|lamp|stop/i.test(m.name); return m;
   }
-  const scenery = makeScenery(whiten);
+  const scenery = makeScenery(whiten), block = makeBlock(whiten), sample = new THREE.Group(); sample.visible = false; top.add(sample);      // sample: one small house of each kind (block.js), shown only during the warm-up so its materials are ready
   function prop(name, x, z, size = 1, turn = 0) {
     const g = props[name].clone(); g.position.set(x, 0, z); g.scale.setScalar(size); g.rotation.y = turn;
     g.traverse(o => { if (o.isMesh) { if (!done.has(o.material.name)) done.set(o.material.name, whiten(o.material)); o.castShadow = o.receiveShadow = true; } }); return g;
@@ -239,14 +240,14 @@ export function createRoad(assets, events) {
   }
 
   function build() {
-    top.remove(street); street.traverse(o => { if (o.userData.own) o.geometry.dispose(); }); mirror?.dispose();
+    top.remove(street); street.traverse(o => { if (o.userData.own) o.geometry.dispose(); o.userData.drop?.(); }); mirror?.dispose();
     street = new THREE.Group(); cars = []; signal = []; banks = []; tracks = [];
     const half = HALF[now.road], flags = new Set(now.flags.split(",").filter(Boolean)), lanes = LANES[now.road], add = (...o) => street.add(...o);
     lanesNow.value.fill(0); lanesNow.value.set(lanes); laneCount.value = lanes.length; halfNow.value = half;      // for the worn tarmac
     const own = m => { m.userData.own = true; return m; }, flat = (g, m, y) => { const o = own(new THREE.Mesh(g.rotateX(-Math.PI / 2), m)); o.position.y = y; o.receiveShadow = true; add(o); return o; };
     const line = (w, d, m, x, z) => { const l = own(box(w, 0.0004, d, m, x, 0.0142, z)); l.castShadow = false; add(l); };      // paint: as good as flat, so seen from eye height it is not a raised slab
     const side = hasSideRoad(flags), rail = flags.has("railway"), free = (x, z, r) => !bans.some(([a, b, c, d]) => x > a - r && x < b + r && z > c - r && z < d + r), shopX = rail ? -2.35 : now.road === "interstate" ? 1.95 : 2.1, shopZ = now.road === "local" ? -2.3 : -half - 1.12;
-    bans = []; bump = flags.has("bump") ? 1.02 : null; const long = now.street ? FAR : R; if (side) bans.push([-0.6, 0.6, half, long]); if (rail) bans.push([TRACK - 0.42, TRACK + 0.42, -long, long]); if (flags.has("amenity")) bans.push([shopX - 0.68, shopX + 0.68, shopZ - 0.38, shopZ + 0.5]); if (flags.has("station")) bans.push([-3.1, -2, half + 0.35, half + 0.85]);
+    bans = []; bump = flags.has("bump") ? 1.02 : null; const long = now.street ? FAR : R; if (side) bans.push([-0.6, 0.6, half, long]); if (rail) bans.push([TRACK - 0.42, TRACK + 0.42, -long, long]); if (flags.has("amenity")) bans.push([shopX - 0.68, shopX + 0.68, shopZ - 0.38, shopZ + 0.5]); if (flags.has("station")) bans.push([-3.1, -2, half + 0.35, half + 0.85]); const town = now.street && land().city; if (town) bans.push([-long, long, -(half + 1.05) - block.DEEP - 0.5, -(half + 0.4)], [-long, long, half + 1.8, half + 1.9 + block.DEEP + 0.5]);      // a city street in the street view: houses along both sides (block.js), a pavement in front of the far ones
     if (side) for (const [w, m, y] of [[0.56, verge, 0.005], [0.46, tar, 0.013]]) { const s = new THREE.Shape(), N = 8; s.moveTo(-w, -half + 0.12); for (let i = 0; i <= N; i++) { const x = -w + 2 * w * i / N; s.lineTo(x, -reach(x)); } s.lineTo(w, -half + 0.12); flat(new THREE.ShapeGeometry(s), m, y); }      // a side road joins from the front
     flat(strip(half + 0.16), verge, 0.006); flat(strip(half), tar, 0.012);
     mirror = own(new Reflector(strip(half), { textureWidth: 640, textureHeight: 640, clipBias: 0.002, shader: WET })); mirror.rotation.x = -Math.PI / 2; mirror.position.y = 0.024; mirror.renderOrder = 1;
@@ -295,7 +296,7 @@ export function createRoad(assets, events) {
     ["no_exit", "roundabout", "traffic_calming", "bump"].forEach((f, i) => { if (flags.has(f)) add(...roadSign(f, -1.3 + i * 0.62, -half - 0.3, 1, 0.56)); });
     if (bump !== null) add(speedBump(bump, half));
     if (flags.has("traffic_calming")) for (let i = 0; i < 6; i++) line(0.06, half * 2 - 0.24, i % 2 ? white : red, -2.7 + i * 0.17, 0);
-    if (flags.has("station")) add(...shelter(-2.45, half + 0.6)); if (flags.has("amenity")) add(...shop(shopX, shopZ));
+    if (flags.has("station")) add(...shelter(-2.45, half + 0.6)); if (flags.has("amenity") && !town) add(...shop(shopX, shopZ));
     if (flags.has("railway")) {
       for (const x of [TRACK - 0.15, TRACK + 0.15]) add(own(box(0.035, 0.03, reach(2.2) * 2 - 0.1, mat("#b9c1cb", { metalness: 0.9, roughness: 0.25 }), x, 0.045, 0)));
       for (let z = -3.4; z <= 3.4; z += 0.28) if (Math.abs(z) > half) add(own(box(0.52, 0.03, 0.11, mat("#4a3b2e", { roughness: 1 }), TRACK, 0.015, z)));
@@ -311,7 +312,7 @@ export function createRoad(assets, events) {
       car.position.set(k < n ? (now.street ? -edge + 2 * edge * (k + ((i * 0.37) % 1)) / n : -EDGE + ((k * 5 + i * 1.9) % 10)) : -dir * (edge + 2), 0, z); car.rotation.y = z > 0 ? 0 : Math.PI; car.visible = k < n; street.add(car); cars.push(car);
     } });
     top.add(street); plant(); light();
-    root.traverse(o => o.layers.enable(1)); grass.layers.disable(1); mirror.layers.disable(1); wide.forEach(o => o.layers.disable(1));     // layer 1 is what a wet road reflects; the far land is not needed in it
+    root.traverse(o => o.layers.enable(1)); grass.layers.disable(1); mirror.layers.disable(1); wide.forEach(o => { if (!o.userData.mirror) o.layers.disable(1); });     // layer 1 is what a wet road reflects; the far land is not needed in it
   }
 
   // ---------- the street view: the road goes on to the horizon, with land, lamps, trees or towers beside it ----------
@@ -344,13 +345,17 @@ export function createRoad(assets, events) {
     for (const z of lanes) { const t = keep(own(new THREE.Mesh(slushPlane, slush(lane)))); t.scale.set(FAR * 2, 1, lane); t.position.set(0, 0.0136, z); tracks.push(t); add(t); }      // slush with two wheel tracks in every lane
 
     // beside the road: what grows or stands at this kind of place; more on the far side, which is in front of you
-    const taken = [], room = (x, z, size) => Math.hypot(x, z) > R + 0.3 + size && !(side && z > 0 && Math.abs(x) < 1 + size) && !(rail && Math.abs(x - TRACK) < 0.9 + size) && !taken.some(([a, b, c]) => Math.hypot(a - x, b - z) < c + size);
+    const taken = [], room = (x, z, size) => Math.hypot(x, z) > R + 0.3 + size && !(side && z > 0 && Math.abs(x) < 1 + size) && !(rail && Math.abs(x - TRACK) < 0.9 + size) && !taken.some(([a, b, c]) => Math.hypot(a - x, b - z) < c + size) && !bans.some(([a, b, c, d]) => x > a - size && x < b + size && z > c - size && z < d + size);
     const scatter = (n, near, size, make) => { for (let k = 0, got = 0; k < n * 8 && got < n; k++) { const s = r() < 0.64 ? -1 : 1, x = (r() * 2 - 1) * (FAR - 2), z = s * (half + near + 22 * r() ** 1.6), a = size(); if (!room(x, z, a)) continue; taken.push([x, z, a]); make(x, z, a, s); got++; } };
     const tree = (name, x, z, size) => far.add(prop(name, x, z, size, r() * 6.28));
-    if (city) scatter(now.road === "local" ? 34 : 46, 1.5, () => 0.45 + r() * 0.7, (x, z, w) => { const h = (1.4 + r() * 2.2 + Math.min(1, Math.abs(z) / 14) * 4.5) * (now.road === "local" ? 0.6 : 1); far.add(...scenery.tower(x, z, w * 1.7, h)); });
+    if (city) {                                           // a city street: houses with shops along both sides (block.js), trees on the far pavement, and the towers behind the houses
+      for (const [s, z, walk, fine] of [[-1, -(half + 1.05), 0.65, 17], [1, half + 1.9, 0.5, 12]]) for (const o of block.row({ from: -FAR, to: FAR, z, side: s, walk, fine, r, holes: [...(rail ? [[-s * TRACK - 0.75, -s * TRACK + 0.75]] : []), ...(side && s > 0 ? [[-0.95, 0.95]] : [])] })) add(keep(o));
+      for (let x = 3.9; x < FAR - 1; x += 3.9) for (const k of [-1, 1]) if (!(rail && Math.abs(k * x - TRACK) < 1.2)) tree("oak", k * x, -(half + 0.72), 0.78 + r() * 0.12);      // halfway between the lamps
+      scatter(now.road === "local" ? 34 : 46, block.DEEP + 2.4, () => 0.45 + r() * 0.7, (x, z, w) => { const h = 1.6 + (1.4 + r() * 2.2 + Math.min(1, Math.abs(z) / 14) * 4.5) * (now.road === "local" ? 0.6 : 1); far.add(...scenery.tower(x, z, w * 1.7, h)); });
+    }
     if (kind === "desert") { scatter(40, 1.2, () => 0.3, (x, z) => far.add(scenery.cactus(x, z, 0.8 + r() * 0.8))); scatter(60, 1, () => 0.12 + r() * 0.25, (x, z, a) => far.add(scenery.rock(x, z, a))); }
-    else if (kind === "dry") { scatter(city ? 10 : 32, 1.3, () => 0.32, (x, z) => tree("oak", x, z, 0.8 + r() * 0.35)); scatter(36, 1, () => 0.12 + r() * 0.22, (x, z, a) => far.add(scenery.rock(x, z, a))); }
-    else { const pines = kind === "forest" ? 0.92 : 0.5; scatter(city ? 18 : kind === "forest" ? 130 : 72, 1.1, () => 0.32, (x, z) => (r() < pines ? tree("pine", x, z, 1.3 + r() * 0.9) : tree("oak", x, z, 0.8 + r() * 0.4))); }
+    else if (kind === "dry") { scatter(city ? 0 : 32, 1.3, () => 0.32, (x, z) => tree("oak", x, z, 0.8 + r() * 0.35)); scatter(36, 1, () => 0.12 + r() * 0.22, (x, z, a) => far.add(scenery.rock(x, z, a))); }
+    else { const pines = kind === "forest" ? 0.92 : 0.5; scatter(city ? 0 : kind === "forest" ? 130 : 72, 1.1, () => 0.32, (x, z) => (r() < pines ? tree("pine", x, z, 1.3 + r() * 0.9) : tree("oak", x, z, 0.8 + r() * 0.4))); }
     if (now.road === "local" && !city) scatter(14, 1.5, () => 0.75, (x, z, a, s) => far.add(prop(r() < 0.5 ? "house1" : "house3", x, z, 0.72 + r() * 0.08, s > 0 ? Math.PI : 0)));
     for (const m of bake(far)) { m.castShadow = false; add(keep(m)); }
     return out;
@@ -375,7 +380,7 @@ export function createRoad(assets, events) {
     const wet = ["rain", "storm"].includes(now.weather), { kind, snow: cover = 0, rest = 0 } = land(), snow = now.weather === "snow" || (cover > 0.5 && !wet), on = now.dark > 0.3;      // snow lies on the ground in a snowy month even when it is not snowing, but not in rain: a rain storm over white ground looks wrong
     lampLight.forEach(l => { l.intensity = on ? 16 : 0; }); fill.userData.base = fill.intensity = 14 + 26 * now.dark; warm.value = on ? 1 : 0; windowLight(on); tree.visible = now.weather === "storm"; tree.position.z = -HALF[now.road] - 0.5; tree.scale.y = (Math.min(HALF[now.road] + 0.25, -HALF[now.road] + 3) + HALF[now.road] + 0.75) / 1.1; snowy.value = snow ? 1 : 0;
     street.children.forEach(o => { if (o.userData.lamp) o.visible = on; }); setBeams(on ? (now.weather === "fog" ? 0.5 : wet ? 0.3 : now.weather === "snow" ? 0.21 : 0.17) : 0, wet);
-    ground.map = snow ? tex.snow : tex.grass; ground.normalMap = snow ? tex.snow_n : tex.grass_n; ground.color.set(snow ? "#eef3f8" : LAND[kind][0]); if (wet && !snow) ground.color.multiply(tint.set("#a7aa98")); dry.value = snow ? 0 : Math.max(LAND[kind][1], rest * 0.55); grass.visible = !snow; scenery.night(on, !!now.street);
+    ground.map = snow ? tex.snow : tex.grass; ground.normalMap = snow ? tex.snow_n : tex.grass_n; ground.color.set(snow ? "#eef3f8" : LAND[kind][0]); if (wet && !snow) ground.color.multiply(tint.set("#a7aa98")); dry.value = snow ? 0 : Math.max(LAND[kind][1], rest * 0.55); grass.visible = !snow; scenery.night(on, !!now.street); block.night(on); block.weather(wet, snow);
     if (painted !== kind + rest.toFixed(1)) paintGrass();
     tar.color.set(snow ? (now.street ? "#7d858e" : "#b9c2cc") : wet ? "#6f757c" : "#ffffff"); tar.roughness = wet ? 0.34 : snow ? (now.street ? 0.38 : 0.62) : 0.92; verge.color.set(snow ? "#dfe5ec" : wet ? "#6b665b" : "#a59d8c");
     if (mirror) { mirror.visible = wet && quality.reflect; mirror.material.uniforms.uWet.value = wet ? 1 : 0; }
@@ -425,7 +430,7 @@ export function createRoad(assets, events) {
   }
 
   function clear() {
-    const emptied = cars.filter(c => crash.clears(c.userData.lane) && !c.userData.held); crash.clear(); jam.hide();
+    const emptied = cars.filter(c => crash.clears(c.userData.lane) && !c.userData.held); crash.clear(); jam.hide(); sample.visible = false;
     const queue = {}; emptied.forEach(c => { const d = c.userData; if (!c.visible) { if (d.extra) { d.held = true; return; } c.position.x = -d.dir * (edge + 0.6); d.wait = queue[d.lane] || 0; queue[d.lane] = d.wait + 4.6 / d.v; } });      // traffic comes back, one car after the other
   }
   clear();
@@ -448,7 +453,7 @@ export function createRoad(assets, events) {
       const bad = x => posts.some(p => Math.abs(x - p) < 0.45) || (side && Math.abs(x) < 1.15) || (rail && Math.abs(x - TRACK) < 1.9) || (flags.has("station") && x > -3.3 && x < -1.5) || (local && Math.abs(x - 1.2) < 0.32) || (flags.has("stop") && Math.abs(x - 0.74) < 0.3) || (flags.has("give_way") && Math.abs(x + 0.74) < 0.3);
       const pick = [1, -1, 1.2, -1.2, 0.8, -0.8, 1.45, -1.45, 0.6, -0.6, 1.8, -1.8].map(k => info.x + dx * k).find(x => !bad(x)) ?? info.x + dx;
       const mid = (Math.round(pick / POST - 0.5) + 0.5) * POST, x = local || bad(mid) ? pick : mid;      // halfway between two guard rail posts, so no post stands right in front of you
-      spot = { x, z, near: half + 0.24 }; weather.root.position.set(x, 0, z); plant(); return spot;      // near: you can walk up to the guard rail, not onto the road
+      spot = { x, z, near: half + 0.24, back: now.street && land().city ? half + 1.48 : undefined }; weather.root.position.set(x, 0, z); plant(); return spot;      // near: you can walk up to the guard rail, not onto the road; back: on a city street, not into the houses behind you
     },
     witness(lead, info) {                                 // the accident lanes stay empty for the cars that are coming, except drivers far enough ahead to be gone in time
       const w = crash.wreck(), th = lead + info.first;
@@ -460,13 +465,13 @@ export function createRoad(assets, events) {
       }
     },
     watch: () => crash.watch(), trip: () => crash.trip(), helpAt: () => crash.medic(),
-    rehearse: () => { tree.visible = true; crash.rehearse(); }, bend: pause => crash.bend(pause),
+    rehearse: () => { tree.visible = true; crash.rehearse(); if (!sample.children.length) sample.add(...block.sample()); sample.visible = true; }, bend: pause => crash.bend(pause),
     normalSpeed: () => crash.normal(), help: () => crash.help(), reset: clear,
     showJam(a, b) {                                       // a line for each model over the queue: longer for a higher severity, on one scale
       const w = crash.wreck(); if (!w || !crash.hit) return;
       const z = HALF[now.road] / 2, side = reach(z, EDGE), left = w[0] - 0.15 + side, right = side - w[1] - 0.15, dir = left >= right ? 1 : -1;      // the side of the wreck with more free road
       jam.show(a, b, { dir, z: dir * z, start: dir > 0 ? w[0] - 0.15 : w[1] + 0.15, unit: Math.min(0.9, (Math.max(left, right) - 0.3) / 4) });
     },
-    simpler() { quality.reflect = false; wornOn.value = 0; scenery.simpler(); light(); },
+    simpler() { quality.reflect = false; wornOn.value = 0; scenery.simpler(); block.simpler(); light(); },
   };
 }

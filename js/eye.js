@@ -14,7 +14,7 @@ const lensFor = aspect => clamp(aspect < 1 ? Math.max(LENS, upright(52, aspect))
 
 export function createEye(world, { watch }) {
   const { camera, cam, canvas, controls } = world, look = new THREE.Vector3(), to = new THREE.Vector3();
-  const me = { on: false, x: 0, z: 0, near: 0, yaw: 0, pitch: 0, idle: 99, keys: new Set(), step: 0, zoom: 60, land: null, drag: null, focus: 0 };      // focus: seconds left in which a sound has turned your head to the accident
+  const me = { on: false, x: 0, z: 0, near: 0, back: 9, yaw: 0, pitch: 0, idle: 99, keys: new Set(), step: 0, zoom: 60, land: null, drag: null, focus: 0 };      // focus: seconds left in which a sound has turned your head to the accident
   const place = (x, y, z, v) => v.set(x * S, (TOP + y) * S, z * S);      // from road units to the 3D scene
   const aim = p => { const dx = p.x - me.x, dz = p.z - me.z; return [Math.atan2(-dx, -dz), Math.atan2(p.y - TALL, Math.hypot(dx, dz)) - BELOW]; };
   const lens = fov => { camera.fov = fov; camera.updateProjectionMatrix(); };
@@ -31,7 +31,7 @@ export function createEye(world, { watch }) {
     if (round) { me.yaw += round * dt * 1.5; me.idle = 0; }
     if (ahead || right) {                                 // walk along the roadside; the guard rail stops you before the road
       const step = (has("shift") ? 1.3 : 0.6) * dt / Math.hypot(ahead, right), sy = Math.sin(me.yaw), cy = Math.cos(me.yaw);
-      me.x = clamp(me.x + (-sy * ahead + cy * right) * step, -16, 16); me.z = clamp(me.z + (-cy * ahead - sy * right) * step, me.near, me.near + 9); me.step += step * 15; me.idle = 0;
+      me.x = clamp(me.x + (-sy * ahead + cy * right) * step, -16, 16); me.z = clamp(me.z + (-cy * ahead - sy * right) * step, me.near, me.back); me.step += step * 15; me.idle = 0;
     }
     if (me.focus > 0) me.focus -= dt;
     const p = (me.focus > 0 || me.idle > QUIET) && watch();      // a screech of tyres or the bang turns your head to the accident, even after you have looked away
@@ -56,7 +56,7 @@ export function createEye(world, { watch }) {
   return {
     get on() { return me.on; },
     start(spot, look, seconds = 2.6) {                    // spot and look in road units
-      Object.assign(me, { on: true, x: spot.x, z: spot.z, near: spot.near, idle: 99, step: 0, zoom: lensFor(camera.aspect), drag: null, focus: 0 }); me.keys.clear(); lens(me.zoom);      // a phone held upright gets a taller view, so the sides still fit
+      Object.assign(me, { on: true, x: spot.x, z: spot.z, near: spot.near, back: spot.back ?? spot.near + 9, idle: 99, step: 0, zoom: lensFor(camera.aspect), drag: null, focus: 0 }); me.keys.clear(); lens(me.zoom);      // a phone held upright gets a taller view, so the sides still fit
       me.land = { k: 0, seconds, look, from: place(spot.x + 0.6, 26, spot.z + 20, new THREE.Vector3()) }; cam.drive = drive; controls.enabled = false;
     },
     again(look) { me.idle = 99; me.land = null; me.focus = 0; [me.yaw, me.pitch] = aim(look); },      // a new accident at the same place: look at it at once
