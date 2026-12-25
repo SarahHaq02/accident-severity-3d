@@ -32,7 +32,7 @@ const choose = (name, v) => { document.querySelector(`input[name=${name}][value=
 const flags = () => all("#flags input:checked").map(i => i.value);
 
 const place = { lat: 40.75, lng: -73.98, state: "New York" }, touch = matchMedia("(pointer: coarse)").matches;
-let map, presets, cells, ring, answers = null, run = 0, soon = 0, busy = false, inked = "", realShown = "";
+let map, presets, cells, ring, answers = null, run = 0, soon = 0, busy = false, realShown = "";
 
 // ---------- small parts of the page ----------
 function live(state, text) { $("live").className = `live ${state}`; $("live").lastElementChild.textContent = text; }
@@ -42,33 +42,25 @@ function menu(id) {                                       // opens one menu abov
   for (const b of all("[data-menu]")) b.setAttribute("aria-expanded", b.dataset.menu === id);
   for (const m of all(".menu")) m.hidden = m.id !== id;
 }
-function showPlace(state) { place.state = state; $("place-code").textContent = STATE_CODES[state] || ""; $("place-name").textContent = state; }
+function showPlace(state) { place.state = state; $("place-name").textContent = state; }
 function showConditions() {                               // the report card, the hour on the dial, and the sky of this place and month around it
   const h = +$("hour").value, t = time(h), w = value("weather"), list = flags(), road = ROADS[value("road")], wd = DAYS[+$("weekday").value].slice(0, 3), m = +$("month").value;
   $("hour-text").textContent = t;
-  $("f-when").innerHTML = `<b>${t}</b><span>${wd}, ${MONTHS[m - 1]}</span>`;
-  $("f-weather").innerHTML = `${icon(ICONS[w])}<b>${cap(w)}</b>`;
-  $("f-road").innerHTML = `<b>${road}</b>`;
-  $("f-near").innerHTML = list.length ? `<b>${FLAGS[list[0]]}</b>${list.length > 1 ? `<span>+ ${list.length - 1} more</span>` : ""}` : "<span>Nothing marked</span>";
-  $("f-cond").innerHTML = `${icon(ICONS[w])}<b>${cap(w)}</b><span>${road}, ${wd} ${t}</span>`;
-  $("cond-more").textContent = list.length ? `+ ${list.length} nearby` : "";
-  $("case").textContent = `Case ${STATE_CODES[place.state] || "US"}-${String(m).padStart(2, "0")}-${String(Math.floor(h)).padStart(2, "0")}${h % 1 ? "30" : "00"}`;
+  $("f-when").textContent = `${t}, ${wd}, ${MONTHS[m - 1]}`;
+  $("f-weather").textContent = cap(w);
+  $("f-road").innerHTML = `${road}${list.length ? `<small>, ${list.length} nearby</small>` : ""}`;      // what is marked nearby is chosen in the same menu as the road
+  $("f-cond").textContent = `${cap(w)}, ${road}, ${t}`;
   ring.paintSky(m, place.lat); if (!day.on) { ring.set(h); $("ring-time").textContent = t; map?.globe.setClock(h, true); dayNote(); }
   showReal();
 }
-function stamp(kind) {                                    // the stamp on the report: do both models give the same severity?
-  const e = $("stamp"); if (kind === inked) return; inked = kind; e.hidden = !kind; if (!kind) return;
-  e.textContent = kind === "agree" ? "Agree" : "Disagree"; e.className = `stamp ${kind}`; void e.offsetWidth; e.classList.add("thump");
-}
 function showResult(state) {                              // the assessment on the report: both answers, or three dots while the models work
-  const split = !!answers && answers.a.severity !== answers.b.severity;
-  $("panel").classList.toggle("split", split); stamp(split ? "disagree" : answers ? "agree" : "");
+  const badge = (n, title) => `<b class="badge" style="background:${SEVERITY[n - 1].color}" title="${title}">${n}</b>`, none = title => `<b class="badge none" title="${title}">–</b>`;
   for (const id of ["a", "b"]) {
     const r = answers?.[id], box = $(`out-${id}`); box.parentElement.disabled = !r;
-    box.innerHTML = r ? `<i class="sev" style="background:${SEVERITY[r.severity - 1].color}"></i><b>${r.severity}</b><span>${SEVERITY[r.severity - 1].name}, ${sure(r)}</span>` : state === "wait" ? '<span class="wait"><i></i><i></i><i></i></span>' : "<span>No answer yet</span>";
+    box.innerHTML = r ? badge(r.severity, `${SEVERITY[r.severity - 1].name}, ${sure(r)} sure`) : state === "wait" ? '<span class="wait"><i></i><i></i><i></i></span>' : none("No answer yet");
   }
   const c = cellAt(place.lat, place.lng), most = c && [1, 2, 3].reduce((m, i) => (c[4 + i] > c[4 + m] ? i : m), 0);      // the past accidents of this part of the map: the most common severity
-  $("out-past").innerHTML = c ? `<i class="sev" style="background:${SEVERITY[most].color}"></i><b>${most + 1}</b><span>${SEVERITY[most].name}, ${Math.round(c[4 + most] * 100)}%</span>` : "<span>Few accidents here</span>"; $("out-past").parentElement.disabled = !answers || !c;
+  $("out-past").innerHTML = c ? badge(most + 1, `${SEVERITY[most].name}, ${Math.round(c[4 + most] * 100)}% of ${c[2].toLocaleString("en-US")} accidents`) : none("Few accidents here"); $("out-past").parentElement.disabled = !answers || !c;
   if (!answers) { if (!$("model-menu").hidden) menu(""); return; }
   $("model-menu").innerHTML = ["a", "b"].map(id => { const r = answers[id]; return `<div class="answer"><h3><i class="sample ${id}"></i>Model ${id.toUpperCase()}</h3><p class="big">${r.severity} <small>${SEVERITY[r.severity - 1].name}</small></p>${probRows(r.probabilities)}<p class="muted">Average severity ${r.expected_severity.toFixed(2)}</p></div>`; }).join("")
     + (c ? `<div class="answer past"><h3><i class="sample past"></i>Past accidents here</h3><p class="big">${c[3].toFixed(2)} <small>average</small></p>${probRows(c.slice(4))}<p class="muted">${c[2].toLocaleString("en-US")} accidents, 2016–2023</p></div>` : "");
