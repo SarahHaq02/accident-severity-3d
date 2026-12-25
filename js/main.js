@@ -321,7 +321,7 @@ async function start() {
   addEventListener("keydown", e => { if (e.key.toLowerCase() !== "h" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, select, textarea")) return; clean(!document.body.classList.contains("clean")); });
   if (document.fullscreenEnabled) $("full").addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())); else $("full").hidden = true;
   addEventListener("scroll", () => {                      // marks the part of the page you are reading
-    document.body.classList.toggle("scrolled", scrollY > innerHeight * 0.55);
+    document.body.classList.toggle("scrolled", scrollY > innerHeight * 0.55); document.body.classList.toggle("lifted", scrollY > 2);
     const here = ["globe", "results", "method"].filter(id => $(id).getBoundingClientRect().top < innerHeight * 0.4).pop();
     all("nav a").forEach(a => { if (a.hash === `#${here}`) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
   }, { passive: true });
