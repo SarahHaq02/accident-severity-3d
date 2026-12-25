@@ -4,12 +4,12 @@ import * as THREE from "three";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import { calm, ease } from "./geo.js";
 import { drawn, flare } from "./assets.js";
-import { ARC_COLOR, SEVERITY } from "./config.js";
+import { SEVERITY } from "./config.js";
 import { createReal } from "./real.js";
 import { createSpace } from "./space.js";
 
 const R = 100, UP = new THREE.Vector3(0, 1, 0), rad = Math.PI / 180, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-const HOME = { lat: 33, lng: -90, dist: 88, tilt: 52 }, TICK = 4.2, DROP = 9;      // HOME: the close look at a place; TICK: height of one severity level above the ground; DROP: from far the camera looks this many degrees further south, so the Americas show whole
+const HOME = { lat: 33, lng: -90, dist: 88, tilt: 52 }, DROP = 9;      // HOME: the close look at a place; DROP: from far the camera looks this many degrees further south, so the Americas show whole
 export const toDir = (lat, lng, out = new THREE.Vector3()) => out.set(Math.cos(lat * rad) * Math.cos(lng * rad), Math.sin(lat * rad), -Math.cos(lat * rad) * Math.sin(lng * rad));
 
 // reads the pictures by longitude and latitude: a sharp one for North America, a small one for the rest. The road scene uses this too.
@@ -165,44 +165,20 @@ export function createGlobe(box, { states, real, assets, onPick, onHover }) {
   const dots = real ? createReal(real, R, toDir) : null, clock = { hour: 1.5, zone: 0, still: true, on: 0 }; if (dots) scene.add(dots.points);
   const tint = new THREE.Color();
 
-  // the chosen place, and one beam of light per model above it: the higher the beam, the higher the average severity (1 to 4 on the scale between them)
+  // the chosen place: a white dot with a line to its name, and under the name what the two models say
   const tag = (html, cls, x = 0.5, y = 0.5) => { const d = document.createElement("div"); d.className = cls; d.innerHTML = html; const o = new CSS2DObject(d); o.center.set(x, y); scene.add(o); return o; };
   const dot = tag("<i></i>", "pin"), name = tag("", "place", 0, 0.5), spot = { lat: 0, lng: 0, on: false };
-  const scale = line(new THREE.BufferGeometry(), "#cfe0ff", 0.5); scale.visible = false;
-  const ticks = [1, 2, 3, 4].map(n => tag(n, "tick")); ticks.forEach(t => { t.visible = false; });
   const both = { element: document.createElement("div"), userData: {} }; both.element.className = "both"; both.element.hidden = true;      // under the name of the place: do the two models give the same severity?
-  const beams = Object.fromEntries(["a", "b"].map(id => {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 24, 1, true).translate(0, 0.5, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
-      uniforms: { uColor: { value: new THREE.Color(ARC_COLOR[id]) }, uDraw: { value: 0 }, uTime: shared.uTime, uLen: { value: 1 }, uDash: { value: id === "b" ? TICK / 4 : 0 } },
-      vertexShader: "varying float y; varying vec3 n, e; void main(){ y = uv.y; vec4 p = modelViewMatrix * vec4(position, 1.); n = normalMatrix * normal; e = -p.xyz; gl_Position = projectionMatrix * p; }",
-      fragmentShader: `uniform vec3 uColor; uniform float uDraw, uTime, uLen, uDash; varying float y; varying vec3 n, e;
-        void main(){
-          if (y > uDraw || (uDash > 0. && fract(y * uLen / uDash) > .64)) discard;                  // Model B is drawn in pieces, Model A in one line
-          float side = smoothstep(0., .85, abs(dot(normalize(n), normalize(e)))), run = exp(-pow((fract(uTime * .2) * 1.4 - .2 - y) * 8., 2.));      // soft edges, and light running upwards
-          gl_FragColor = vec4(uColor * (1.15 + 1.5 * run + 1.6 * smoothstep(uDraw - .05, uDraw, y)) * (.75 + .5 * side), side * (.5 + .5 * smoothstep(0., .3, y)));
-        }` }));
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(ARC_COLOR[id]).multiplyScalar(2.2) }));
-    for (const o of [m, cap]) { o.visible = false; o.renderOrder = 4; o.frustumCulled = false; scene.add(o); }
-    const chip = tag("", `chip ${id}`, id === "a" ? 1 : 0, 0.5); chip.visible = false; return [id, { m, cap, chip, side: id === "a" ? -1 : 1, height: 0, draw: 0 }];
-  }));
   // a soft wave on the ground around the place, like a signal
   // it turns red while the two models disagree
   const ping = new THREE.Mesh(new THREE.CircleGeometry(4.2, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: shared.uTime, uSplit: { value: 0 } },
     vertexShader: "varying vec2 p; void main(){ p = position.xz / 4.2; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
     fragmentShader: "uniform float uTime, uSplit; varying vec2 p; void main(){ float r = length(p), a = 0.; for (int i = 0; i < 2; i++) { float w = fract(uTime * .42 + float(i) * .5); a += smoothstep(.07 + .03 * uSplit, 0., abs(r - w)) * (1. - w); } a += smoothstep(.16, 0., r) * .5; gl_FragColor = vec4(mix(vec3(.62, .82, 1.), vec3(1., .26, .22), uSplit) * a * (.9 + .5 * uSplit), 1.); }" }));
   ping.renderOrder = 3; ping.frustumCulled = false; ping.visible = false; scene.add(ping);
-  const parts = () => [scale, ping, ...ticks, ...Object.values(beams).flatMap(h => [h.m, h.cap, h.chip])];
-  const U = new THREE.Vector3(), E = new THREE.Vector3(), ruler = [];
-  function place() {                                       // keeps the beams and the scale the same size on the screen while the camera moves
-    toDir(spot.lat, spot.lng, U); E.set(U.z, 0, -U.x).normalize(); const k = clamp(g.dist / fit(), 0.3, 2.2 + out(g.dist)) * (size.w < size.h ? 1.25 : 1), gap = 1.15 * k, wide = 0.32 * k, at = (h, x) => U.clone().multiplyScalar(R + h).addScaledVector(E, x);
-    for (const h of Object.values(beams)) {
-      const top = h.height * k * ease(h.draw), foot = at(0.05, h.side * gap);
-      h.m.position.copy(foot); h.m.quaternion.setFromUnitVectors(UP, U); h.m.scale.set(wide, Math.max(top, 0.001), wide); h.m.material.uniforms.uLen.value = Math.max(top, 0.001);
-      h.cap.position.copy(at(top + 0.05, h.side * gap)); h.cap.scale.setScalar(wide * 1.45); h.chip.position.copy(at(top + 0.05, h.side * gap * 2.1));
-    }
-    ruler.length = 0; ticks.forEach((t, i) => { const y = (i + 1) * TICK * k; t.position.copy(at(y, 0)); ruler.push(at(y, -gap * 0.72), at(y, -gap * 0.38), at(y, gap * 0.38), at(y, gap * 0.72)); });
-    scale.geometry.setFromPoints(ruler);
-    ping.position.copy(at(0.08, 0)); ping.quaternion.setFromUnitVectors(UP, U); ping.scale.setScalar(k);
+  const U = new THREE.Vector3();
+  function place() {                                       // keeps the wave the same size on the screen while the camera moves
+    toDir(spot.lat, spot.lng, U); const k = clamp(g.dist / fit(), 0.3, 2.2 + out(g.dist)) * (size.w < size.h ? 1.25 : 1);
+    ping.position.copy(U).multiplyScalar(R + 0.08); ping.quaternion.setFromUnitVectors(UP, U); ping.scale.setScalar(k);
   }
 
   // ---------- camera: always looks north; drag turns the Earth, the wheel changes the height ----------
@@ -238,7 +214,6 @@ export function createGlobe(box, { states, real, assets, onPick, onHover }) {
   canvas.addEventListener("wheel", e => { if (!g.active) return; e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -240, 240) * 0.0011)); }, { passive: false });
 
   let last = null, split = 0, storm = false, flash = 3;
-  const AGREE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>', DIFFER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4L12 4Z"/><path d="M12 10v4.5M12 17.5h.01"/></svg>';
   const write = (o, html) => { if (o.userData.html !== html) { o.userData.html = html; o.element.innerHTML = html; } };      // the time-lapse calls this every frame
   return {
     scene, camera, labels, shared, stateAt, state: g, element: el,
@@ -254,7 +229,7 @@ export function createGlobe(box, { states, real, assets, onPick, onHover }) {
     setActive(on) { g.active = on; el.style.visibility = on ? "" : "hidden"; if (!on) { mark(null); touch.clear(); pressed = null; canvas.style.cursor = ""; } },
     setPlace(lat, lng, state, code, fly = true) {
       Object.assign(spot, { lat, lng, on: true }); toDir(lat, lng, v); dot.position.copy(v).multiplyScalar(R * 1.002); name.position.copy(dot.position); wx.x = lng; wx.y = lat;
-      name.element.innerHTML = `<b>${code}</b><span>${state}</span>`; name.element.append(both.element); this.clear(); if (dots) clock.zone = dots.zoneAt(lat, lng);
+      name.element.innerHTML = `<b>${state}</b>`; name.element.append(both.element); this.clear(); if (dots) clock.zone = dots.zoneAt(lat, lng);
       if (fly) move(view(), 1.25); else Object.assign(g, view());
     },
     setSun(hour, month, lng) {                            // where the sun really stands at this local time, and the snow and plants of this month
@@ -262,18 +237,14 @@ export function createGlobe(box, { states, real, assets, onPick, onHover }) {
       const m = (month - 1) % 12, k = shared.uSeason.value; if (m !== k.y) { k.x = k.z > 0.5 ? k.y : k.x; k.y = m; k.z = 0; }
     },
     setWeather(weather) { const [amount, wide] = { clear: [-0.85, 9], cloudy: [0.72, 7], rain: [0.86, 7.5], storm: [1, 8], snow: [0.82, 7.5], fog: [0.62, 5.5] }[weather]; wx.z = amount; wx.w = wide; storm = weather === "storm"; shared.uKind.value.set(weather === "snow" ? 1 : 0, ["rain", "storm"].includes(weather) ? 1 : 0, storm ? 1 : 0, 0); },
-    showAnswers(a, b, { grow = true } = {}) {                // grow: false moves beams that are already shown, without drawing them again
+    showAnswers(a, b, { grow = true } = {}) {                // grow: false changes the answer that is already shown, without fading it in again (the time-lapse)
       const again = !grow && last; last = { a, b }; split = a.severity !== b.severity ? 1 : 0;
-      if (!again) { parts().forEach(o => { o.visible = true; }); both.element.hidden = false; }
-      for (const [id, r] of [["a", a], ["b", b]]) {
-        const h = beams[id]; h.height = r.expected_severity * TICK; write(h.chip, `Model ${id.toUpperCase()}<b>${r.expected_severity.toFixed(2)}</b>`);
-        if (!again) { h.draw = calm ? 1 : 0; h.chip.element.classList.remove("on"); }
-      }
-      write(both, split ? `<b>${DIFFER}Models disagree</b><span>A says ${a.severity}, B says ${b.severity}</span>` : `<b>${AGREE}Both say ${a.severity}</b><span>${SEVERITY[a.severity - 1].name}</span>`);
-      both.element.classList.toggle("split", !!split); if (!again) both.element.classList.remove("on");
+      if (!again) { ping.visible = true; both.element.hidden = false; both.element.classList.remove("on"); }
+      write(both, split ? `<span class="long">Model </span>A says ${a.severity}, <span class="long">Model </span>B says ${b.severity}` : `Both models say ${a.severity}, ${SEVERITY[a.severity - 1].name.toLowerCase()}`);
+      both.element.classList.toggle("split", !!split); both.element.style.setProperty("--sev", SEVERITY[a.severity - 1].color);
       place();
     },
-    clear() { last = null; parts().forEach(o => { o.visible = false; }); both.element.hidden = true; both.element.classList.remove("on"); },
+    clear() { last = null; ping.visible = false; both.element.hidden = true; both.element.classList.remove("on"); },
     move, view, zoom, home: () => { g.near = false; return move(view(true), 1.1); },
     // the real accidents: on or off, one year or all, and the clock that lights them (still: the chosen hour plays again and again)
     accidents(on) { clock.on = on && dots ? 1 : 0; }, accidentYear(y) { if (dots) dots.uniforms.uYear.value = y; },
@@ -294,9 +265,9 @@ export function createGlobe(box, { states, real, assets, onPick, onHover }) {
       flash -= dt; if (storm && !calm && flash < 0) flash = 1.6 + Math.random() * 4; const f = storm && flash < 0.42 && flash > 0 ? Math.abs(Math.sin(flash * 38)) * flash * 3.2 : 0; shared.uFlash.value = f;
       shared.uSeason.value.z = Math.min(1, shared.uSeason.value.z + dt / 0.8);
       if (dots) { const u = dots.uniforms, e = clock.hour + clock.zone; u.uOn.value += (clock.on - u.uOn.value) * Math.min(1, dt * 4); dots.points.visible = u.uOn.value > 0.01; shared.uData.value = u.uOn.value; u.uStill.value = clock.still ? 1 : 0; u.uFrom.value = e; u.uNow.value = clock.still ? e + (calm ? 0.999 : (t / 6) % 1) : e; }
-      if (last) { for (const h of Object.values(beams)) { h.draw = Math.min(1, h.draw + dt / 1.2); h.m.material.uniforms.uDraw.value = 1; if (h.draw > 0.8) h.chip.element.classList.add("on"); } if (beams.a.draw > 0.8) both.element.classList.add("on"); place(); }
+      if (last) { both.element.classList.add("on"); place(); }
       const u = ping.material.uniforms.uSplit; u.value += ((last ? split : 0) - u.value) * Math.min(1, dt * 5);
-      toDir(spot.lat, spot.lng, v); const front = v.dot(w.copy(camera.position).normalize()) > R / far; dot.visible = name.visible = spot.on && front; if (last) for (const o of [...ticks, beams.a.chip, beams.b.chip]) o.visible = front;      // hidden when the place is behind the edge
+      toDir(spot.lat, spot.lng, v); const front = v.dot(w.copy(camera.position).normalize()) > R / far; dot.visible = name.visible = spot.on && front;      // hidden when the place is behind the edge
       return f;
     },
   };
