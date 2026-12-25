@@ -80,7 +80,7 @@ export async function createMap(box, { states, real, assets, onPick, onHover, on
   let now = null, prepared = null, preparing = false;
   function apply() { const { weather, hour, month, road: type, flags } = now, { dark, night } = world.setLight(hour, weather); world.setAir(night ? "#0a1430" : weather === "clear" ? "#7fa6d8" : "#8494aa"); if (!preparing) road.set({ name: place.state, weather, road: type, flags, dark, land: land() }); return night; }
   async function prepare() {
-    preparing = true;
+    preparing = true; world.busy(true);
     try {
       // every kind of object once (also cacti, rocks and towers), so nothing has to be prepared later
       // in small steps with a frame between them, so the Earth keeps turning smoothly meanwhile
@@ -89,7 +89,7 @@ export async function createMap(box, { states, real, assets, onPick, onHover, on
       road.set({ name: "New York", road: "local", flags: "crossing,stop,railway,junction,station,amenity,give_way,no_exit,roundabout,traffic_calming,bump,traffic_signal", land: { kind: "desert", city: true, snow: 0, rest: 0 } }); await frame();
       road.root.visible = true; road.rehearse(); await frame(); road.set({ weather: "storm", dark: 1 }); await frame(); await world.compile(); await world.warm();
       for (const weather of ["storm", "snow", "fog", "clear"]) { road.set({ weather, dark: weather === "clear" ? 0 : 1 }); world.look(); await wait(60); }
-    } finally { preparing = false; }
+    } finally { preparing = false; world.busy(false); }
     road.reset(); apply();
   }
   await world.compile(true); await world.first([...Object.values(assets.earth), ...Object.values(assets.space.maps)]);

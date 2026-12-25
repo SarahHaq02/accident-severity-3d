@@ -49,8 +49,8 @@ body.clean .nav::before { opacity: 0; } body.clean #clean { opacity: .6; } body.
 button:disabled { cursor: default; }
 #go:disabled, #random:disabled, #witness:disabled { opacity: .5; cursor: progress; }
 /* the buttons of the report: Watch the crash (on the platform), LIVE (at the roadside) and a random accident */
-.act { display: flex; align-items: center; gap: 10px; } #go { flex: 1; gap: 10px; } #go svg { width: 20px; height: 20px; stroke-width: 2; }
-.act .icon { flex: none; width: 54px; height: 54px; border: 1px solid #242c3d; border-radius: 12px; background: #151b29; } .act .icon:hover { background: #1f2738; border-color: #354058; }
+.act { display: flex; align-items: center; gap: 8px; } #go { flex: 1; min-width: 0; gap: 8px; padding: 0 18px; } #go svg { width: 20px; height: 20px; stroke-width: 2; }
+.act .icon { flex: none; width: 50px; height: 54px; border: 1px solid #242c3d; border-radius: 12px; background: #151b29; } .act .icon:hover { background: #1f2738; border-color: #354058; }
 .act .be { gap: 0; align-content: center; color: #ffd6d1; } .act .be svg { width: 21px; height: 21px; } .act .be small { font: 600 9px/1 var(--mono); letter-spacing: .14em; color: #ff8f86; margin-top: 3px; }
 /* the platform: the way back, what happens, then what both models say */
 .up { position: absolute; z-index: 4; right: 24px; top: 96px; display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 18px 0 14px; border: 0; border-radius: 21px; background: #0a0e19; font-size: 15px; font-weight: 500; transition: opacity .3s, background .15s, visibility .3s; }
@@ -116,7 +116,7 @@ body[data-view=road] .hint { left: calc(50% + 188px); max-width: calc(100% - 440
 body:not([data-view=space]) #past, body:not([data-view=space]) .dial { display: none; }
 
 /* ---------- the accident report on the left ---------- */
-.card { position: absolute; z-index: 4; left: 32px; top: 96px; width: 344px; display: flex; flex-direction: column; gap: 18px; padding: 22px; border-radius: 16px; background: #0a0e19; box-shadow: 0 18px 60px rgba(0, 0, 0, .45); }
+.card { position: absolute; z-index: 4; left: 32px; top: 96px; width: 368px; display: flex; flex-direction: column; gap: 18px; padding: 22px; border-radius: 16px; background: #0a0e19; box-shadow: 0 18px 60px rgba(0, 0, 0, .45); }
 .card-title { font-size: 24px; line-height: 1.15; font-weight: 600; letter-spacing: -.01em; }
 .fields { display: flex; flex-direction: column; }
 .field { display: flex; justify-content: space-between; align-items: center; gap: 14px; height: 46px; padding: 0; border: 0; border-top: 1px solid #242c3d; background: none; font-size: 16px; text-align: left; }

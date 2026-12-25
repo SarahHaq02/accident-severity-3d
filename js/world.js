@@ -185,10 +185,12 @@ export function createWorld(box, { states, real, assets, onPick, onHover }) {
 
   // if the computer is slow, give up some sharpness first, then update shadows less often, then drop wet reflections
   const speed = { sum: 0, n: 0, level: 0, wait: 3, last: performance.now(), simpler: [] };
+  const globeSpeed = { sum: 0, n: 0, level: 0, wait: 3, last: performance.now(), down: 0 };      // the globe and the solar system keep their own speed check: a slow crash scene does not blur them, and they start at every pixel of the screen
   function resize() {
     const w = box.clientWidth, h = box.clientHeight;
     // at the roadside you look closely, so the picture gets every pixel of the screen (up to twice its size on sharp screens); the speed check gives some back if the computer is slow
-    const most = cam.street ? (weak ? 1.45e6 : 4.2e6) : (weak ? 1.1e6 : 1.7e6); sharp = Math.min(devicePixelRatio, cam.street ? 2 : limit, Math.sqrt(most / (w * h))) * (speed.level ? 0.75 : 1); renderer.setPixelRatio(sharp);
+    const most = cam.street ? (weak ? 1.45e6 : 4.2e6) : cam.space ? (weak ? [2.2e6, 1.6e6, 1.1e6] : [4.2e6, 2.6e6, 1.7e6])[globeSpeed.level] : (weak ? 1.1e6 : 1.7e6);
+    sharp = Math.min(devicePixelRatio, cam.street || cam.space ? 2 : limit, Math.sqrt(most / (w * h))) * (!cam.space && speed.level ? 0.75 : 1); renderer.setPixelRatio(sharp);
     renderer.setSize(w, h); for (const p of [road, above, final]) p.setSize(Math.round(w * sharp), Math.round(h * sharp)); smaa.setSize(Math.round(w * sharp), Math.round(h * sharp)); screen.value = Math.round(h * sharp); { const k = weak ? 0.42 : 0.55; bloom.setSize(w * sharp * k, h * sharp * k); } labels.setSize(w, h); film.uniforms.uShape.value = w / h;
     globe.pixels(h * sharp / (2 * Math.tan(18 * Math.PI / 180)));
     room();
@@ -206,7 +208,20 @@ export function createWorld(box, { states, real, assets, onPick, onHover }) {
   for (const id of ["panel", "dial"]) { const e = document.getElementById(id); if (e) new ResizeObserver(room).observe(e); }
 
   function watch() {
-    const now = performance.now(), ms = now - speed.last; speed.last = now; if (ms > 200 || document.hidden) return;
+    const now = performance.now(), g = globeSpeed, gap = now - g.last; g.last = now;
+    // the globe and the solar system: only their own frames count, and not while the road is prepared behind the Earth
+    // under about 42, then 33 frames a second: fewer pixels; smooth again (over about 57): every pixel again, but after three steps down it stays down, so it cannot keep changing
+    if (cam.space && gap <= 200 && !document.hidden) {
+      if (g.busy) { g.sum = g.n = 0; g.wait = 2; }
+      else if ((g.wait -= gap / 1000) <= 0) {
+        g.sum += gap;
+        if (++g.n >= 75) {
+          const ms = g.sum / g.n; g.sum = g.n = 0;
+          if (g.level < 2 && ms > [24, 30][g.level]) { g.level++; g.down++; g.wait = 2; resize(); } else if (g.level > 0 && ms < 17.5 && g.down < 3) { g.level--; g.wait = 2; resize(); }
+        }
+      }
+    }
+    const ms = now - speed.last; speed.last = now; if (ms > 200 || document.hidden) return;
     if ((speed.wait -= ms / 1000) > 0) return;
     speed.sum += ms; if (++speed.n < 75) return;
     const slow = speed.sum / speed.n > [23, 30, 36, 1e9][speed.level]; speed.sum = speed.n = 0; if (!slow || speed.level > 2) return;
@@ -252,7 +267,7 @@ export function createWorld(box, { states, real, assets, onPick, onHover }) {
 
   // the veil hides the cut between the two scenes
   const veil = (to, seconds) => new Promise(done => { const u = film.uniforms.uVeil, from = u.value, t0 = performance.now(); (function k() { const x = Math.min(1, (performance.now() - t0) / (calm ? 1 : seconds * 1000)); u.value = from + (to - from) * x; if (x < 1) requestAnimationFrame(k); else done(); })(); });
-  function show(space) { cam.space = space; cam.cut = true; globe.setActive(space); controls.enabled = !space && !cam.drive; labels.domElement.style.visibility = space ? "hidden" : ""; room(); }
+  function show(space) { const was = cam.space; cam.space = space; cam.cut = true; if (was !== space) { globeSpeed.sum = globeSpeed.n = 0; globeSpeed.wait = 3; resize(); } globe.setActive(space); controls.enabled = !space && !cam.drive; labels.domElement.style.visibility = space ? "hidden" : ""; room(); }
   show(true);
 
   return {
@@ -263,7 +278,7 @@ export function createWorld(box, { states, real, assets, onPick, onHover }) {
     },
     onFrame: f => parts.push(f), fly,
     arrived: () => new Promise(done => { cam.waiting.push(done); }),      // resolves when the camera has stopped flying
-    simpler: f => speed.simpler.push(f), level: () => speed.level,
+    simpler: f => speed.simpler.push(f), level: () => speed.level, busy: on => { globeSpeed.busy = on; },
     // prepares every material before it is needed: compile first, then really draw the road once per weather
     async compile(space, most = 40000) {                  // Three.js stops checking if a material is removed meanwhile, so it never waits forever
       const timeout = ms => new Promise(done => setTimeout(done, ms));
