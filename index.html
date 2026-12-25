@@ -34,9 +34,6 @@
     <div id="scene" aria-label="The Earth from space. Click a place in the United States to choose where the accident happens."></div>
     <div class="shade" aria-hidden="true"></div>
 
-    <button id="up" type="button" class="up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>Back to the globe</button>
-    <p id="story" class="story" hidden></p>
-    <p id="verdict" class="verdict" aria-live="polite" hidden></p>
 
     <div class="round" role="group" aria-label="View">
       <button id="nearer" type="button" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
@@ -64,7 +61,6 @@
       </section>
       <div class="act">
         <button id="go" type="submit">Watch the crash<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></button>
-        <button id="witness" type="button" class="icon be" aria-label="Be there: watch it happen from the roadside" title="Be there: watch it happen from the roadside"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.6"/></svg><small>LIVE</small></button>
         <button id="random" type="button" class="icon" aria-label="Random accident" title="Random accident"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3.5c5 0 5.5 10 10.5 10H21M3 17h3.500c2 0 3.200-1.600 4.200-3.500M13.500 10.300C14.400 8.500 15.500 7 17.500 7H21M18.500 4.500 21 7l-2.500 2.500M18.500 14.500 21 17l-2.500 2.500"/></svg></button>
       </div>
 
@@ -118,13 +114,25 @@
 
 
     <div id="street" class="street" hidden>
-      <p class="onair"><b><i></i>LIVE SIMULATION</b><span id="street-where"></span></p>
-      <button id="street-leave" type="button" class="leave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>Back to the globe</button>
+      <button id="street-leave" type="button" class="leave"><svg viewBox="0 0 16 12" aria-hidden="true"><path d="M15 6H2M7 1 2 6l5 5"/></svg>Back to Earth</button>
       <p id="street-hint" class="street-hint"></p>
+      <div id="flash" class="flash" aria-hidden="true"></div>
+      <div class="street-shade" aria-hidden="true"></div>
+      <section id="street-play" class="street-play" aria-label="The accident" hidden>
+        <div class="street-top">
+          <div class="street-say"><h2 id="street-story"></h2><p id="street-where"></p></div>
+          <button id="street-see" type="button" class="see" disabled>See the result</button>
+        </div>
+        <div class="street-bar">
+          <button id="street-pause" type="button" class="pause" aria-pressed="false" aria-label="Pause" title="Pause"><svg viewBox="0 0 14 16" aria-hidden="true"><path class="bars" d="M2 1h3.5v14H2zM8.5 1H12v14H8.5z"/><path class="tri" d="M3 1.5v13l10.5-6.5z"/></svg></button>
+          <div class="track" aria-hidden="true"><span id="street-slow" class="slow"></span><span id="street-head" class="head"></span></div>
+          <span id="street-slow-note" class="slow-note">Slow motion, half a second</span>
+        </div>
+      </section>
       <section id="street-card" class="street-card" aria-live="polite" hidden>
-        <p id="street-story" class="street-story"></p>
+        <div class="street-say"><h3 id="street-title"></h3><p id="street-note"></p></div>
         <div id="street-answers" class="street-answers"></div>
-        <div class="street-act"><button id="street-again" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/></svg>Replay</button><button id="street-hide" type="button" class="flat">Hide</button></div>
+        <div class="street-act"><button id="street-again" type="button">Replay</button><button id="street-new" type="button">New report</button></div>
       </section>
     </div>
 
