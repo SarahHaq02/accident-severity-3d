@@ -218,7 +218,7 @@ export function createSpace({ maps, stars }, base, R) {
       if (open > 0.01) {
         const key = `${E.x.toFixed(1)}|${E.y.toFixed(1)}|${unit.toFixed(1)}`;
         if (key !== drawn) { drawn = key; const pts = []; for (const ring of ORRERY.rings) for (let i = 0; i < 120; i++) for (const j of [i, i + 1]) { opened(cx, cy, ring * ORRERY.earth * unit, j / 120 * Math.PI * 2, tmp).multiplyScalar(FAR * 0.9); pts.push(tmp.x, tmp.y, tmp.z); } orbits.geometry.dispose(); orbits.geometry = new THREE.BufferGeometry(); orbits.geometry.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3)); }
-        orbits.material.opacity = 0.2 * open * open;
+        orbits.material.opacity = 0.075 * open * open;      // thin and faint, so they do not take the eye
         const sx = E.x + ORRERY.sun[0] * unit, sy = E.y + ORRERY.sun[1] * unit; sunDisc.position.copy(toCamera(look(sx, sy, screen.w, screen.h))).multiplyScalar(FAR * 0.8); sunDisc.scale.setScalar(FAR * 0.8 * 2 * ORRERY.glow * unit / screen.px); sunDisc.material.opacity = open;
         ringBox.style.setProperty("--size", `${Math.round(earthPx * 2.04)}px`);
         s.lerp(w.copy(sunDisc.position).normalize(), open).normalize();      // in the opening the planets are lit from the sun at the left
@@ -249,11 +249,11 @@ export function createSpace({ maps, stars }, base, R) {
       for (const b of big) { if (!b.label.visible) continue; if (named.some(o => Math.abs(o[0] - b.at2[0]) < 74 && Math.abs(o[1] - b.at2[1]) < 30)) b.label.visible = false; else named.push(b.at2); }
 
       // the Moon on its orbit
-      const on = far > 0.01; moon.visible = track.visible = halo.visible = on; halo.material.opacity = 0.1 * far; v.copy(S).transformDirection(camera.matrixWorldInverse); const aside = Math.hypot(v.x, v.y); sunSide.value.set(v.x / (aside || 1), v.y / (aside || 1), aside); moonName.visible = false; line.visible = on && span > 0; line.material.uniforms.uA.value = 0.09 * far;
+      const on = far > 0.01; moon.visible = track.visible = halo.visible = on; halo.material.opacity = 0.1 * far; v.copy(S).transformDirection(camera.matrixWorldInverse); const aside = Math.hypot(v.x, v.y); sunSide.value.set(v.x / (aside || 1), v.y / (aside || 1), aside); moonName.visible = false; line.visible = on && span > 0 && open < 0.99; line.material.uniforms.uA.value = 0.05 * far * (1 - open);      // faint, and not in the opening
       if (on) {
         orbit(1.1 + time * Math.PI * 2 / MOON.trip, moon.position); moon.scale.setScalar(R * MOON.size * (1 - 0.4 * open)); moon.lookAt(O);      // smaller in the opening, beside the planets moon.updateMatrixWorld();
         moon.material.uniforms.uFade.value = far; moon.material.uniforms.uL.value.copy(S).applyQuaternion(q.copy(moon.quaternion).invert());
-        track.material.opacity = 0.15 * far * (1 - open);
+        track.material.opacity = 0.07 * far * (1 - open);
         moonName.position.copy(moon.position).addScaledVector(camera.up, -R * MOON.size * (1 - 0.4 * open) * 1.25);
         ray.set(camera.position, v.copy(moon.position).sub(camera.position).normalize()); const mx = (v.copy(moon.position).project(camera).x + 1) / 2 * screen.w; moonName.visible = open > 0.5 && far > 0.6 && !ray.intersectsSphere(earth) && mx > screen.left && mx < screen.right;
       }

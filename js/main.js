@@ -70,7 +70,7 @@ function showHint(view) {
   $("hint").innerHTML = view === "road" ? `<span class="key">${SEVERITY.map((s, i) => `<span><i style="background:${s.color}"></i>${i + 1} ${s.name}</span>`).join("")}</span>`
     : touch ? "Drag to rotate · Pinch to zoom · Tap a place" : "Drag to rotate · Scroll to zoom · Click a place";
 }
-function setBusy(on) { busy = on; $("go").disabled = $("random").disabled = on; }
+function setBusy(on) { busy = on; $("go").disabled = $("random").disabled = $("witness").disabled = on; }
 
 // ---------- asking the models ----------
 const inputs = () => [place.lat, place.lng, +$("month").value, +$("weekday").value, +$("hour").value, value("weather"), value("road"), flags(), ...Object.keys(NUMBERS).map(k => Number($(k).value))];
@@ -84,7 +84,7 @@ function remember(h, r) {
 }
 
 function forget() {                                       // the inputs changed, so the old answer no longer fits
-  answers = null; run++; clearTimeout(soon); setBusy(false); say(""); map.clearAnswers();
+  answers = null; run++; clearTimeout(soon); setBusy(false); say(""); $("verdict").hidden = true; map.clearAnswers();
   if (day.key !== keyOf()) { day.key = keyOf(); day.hours = Array(24).fill(null); ring.draw(day.hours); dayNote(); }
   const above = !map.down(); showResult(above ? "wait" : ""); if (above) { if (known()) look(); else soon = setTimeout(look, 380); }
 }
@@ -103,19 +103,37 @@ async function look(tries = 0) {
   }
 }
 
-// ---------- the street view: you stand at the roadside, the accident happens in front of you, then both models answer ----------
+// ---------- Watch the crash: the accident on the round platform, then both models answer over the traffic jam ----------
+async function ask(e) {                                   // fall down to the road, play the accident and ask both models again
+  e?.preventDefault(); if (busy) return; closeDay();
+  clearTimeout(soon); const id = ++run; menu(""); setBusy(true); say(""); $("verdict").hidden = true; live("ask", "Asking the models"); answers = null; showResult("wait");
+  try {
+    const h = +$("hour").value, [r] = await Promise.all([predict(inputs()), map.accident()]);      // the crash plays while the API is working
+    if (id !== run) return;                               // a newer request has replaced this one
+    answers = { a: r.model_a, b: r.model_b }; const c = cellAt(place.lat, place.lng); map.showAnswers(answers.a, answers.b, c); remember(h, r); showResult(); live("ready", "Models ready");
+    $("verdict").innerHTML = `${answers.a.severity === answers.b.severity ? `Both models say severity ${answers.a.severity}` : `The models disagree: A says ${answers.a.severity}, B says ${answers.b.severity}`}<small>Lines over the queue: the delay each answer means, from 1 (short) to 4 (long).${c ? " White columns: past accidents here." : ""}</small>`;
+    $("verdict").hidden = false; $("story").hidden = true;
+  } catch (err) {
+    if (id !== run) return;
+    map.clearAnswers(); showResult(""); live("off", "No answer"); say(err.message, true);
+  } finally {
+    if (id === run) setBusy(false);
+  }
+}
+
+// ---------- LIVE, the street view: you stand at the roadside, the accident happens in front of you, then both models answer ----------
 const DELAY = ["Short delay expected", "Moderate delay expected", "Long delay expected", "Very long delay expected"];      // what each severity means in the data: how long the traffic is held up
 const SKY = { clear: "clear sky", cloudy: "clouds", rain: "rain", storm: "a storm", snow: "snow", fog: "fog" };
-const scene = { plan: null, hitAt: -1, frame: 0, shown: -1 };      // the bar under the caption, and the accident whose result is on the screen
+const scene = { shown: -1 };      // the accident whose result is on the screen
 async function witness(again = false) {                   // again: Replay, which may start while the last accident is still playing
   if ((busy && !again) || !$("panel").reportValidity()) return; closeDay();
-  clearTimeout(soon); const id = ++run; menu(""); setBusy(true); say(""); live("ask", "Asking the models"); answers = null; showResult("wait"); street("watch");
+  clearTimeout(soon); const id = ++run; menu(""); setBusy(true); say(""); $("verdict").hidden = $("story").hidden = true; live("ask", "Asking the models"); answers = null; showResult("wait"); street("watch");
   try {
     const h = +$("hour").value, asking = predict(inputs()).then(r => {      // the accident plays while the models work; their answer can be seen as soon as it comes
       if (id === run) { answers = { a: r.model_a, b: r.model_b }; remember(h, r); showResult(); live("ready", "Models ready"); $("street-see").disabled = false; }
     });
     asking.catch(() => {});                               // the accident goes on even if the models fail
-    const info = await map.witness({ ready: (info, plan) => street("play", { info, plan }), hit: impact }); if (id !== run || !info) return;
+    const info = await map.witness({ ready: info => street("play", { info }), hit: impact }); if (id !== run || !info) return;
     if (!answers) $("street-see").textContent = "Asking the models";
     await asking; reveal(id);
   } catch (err) {
@@ -129,38 +147,25 @@ function reveal(id) {                                     // the result: when he
   if (id !== run || !answers || scene.shown === id) return; scene.shown = id;
   const c = cellAt(place.lat, place.lng); map.showAnswers(answers.a, answers.b, c); street("done", { c });
 }
-function pause(on) { map.pause(on); const b = $("street-pause"); b.setAttribute("aria-pressed", on); b.setAttribute("aria-label", on ? "Play" : "Pause"); b.title = on ? "Play" : "Pause"; }
-function impact(spot) {                                   // the first hit: the bar jumps to it, and a short flash of light where the cars meet
-  if (scene.plan) scene.hitAt = map.clock() - scene.plan.from;
+function impact(spot) {                                   // the first hit: a short flash of light where the cars meet
   if (calm || !spot.seen) return; const f = $("flash"); f.style.left = `${spot.x}px`; f.style.top = `${spot.y}px`; f.classList.remove("on"); void f.offsetWidth; f.classList.add("on");
 }
-function bar(plan) {                                      // the bar follows the clock of the scene, so it stops when the scene is paused
-  cancelAnimationFrame(scene.frame); Object.assign(scene, { plan, hitAt: -1 }); if (!plan) return;
-  const total = plan.hit + plan.after || 1, at = plan.hit / total, slow = $("street-slow");
-  slow.style.left = `${at * 100}%`; slow.style.width = `${plan.slow / total * 100}%`; slow.hidden = $("street-slow-note").hidden = !plan.slow;
-  const tick = () => {
-    scene.frame = requestAnimationFrame(tick); const e = map.clock() - plan.from;
-    const k = scene.hitAt < 0 ? Math.min(0.995, e / (plan.hit || 1)) * at : at + Math.min(1, (e - scene.hitAt) / (plan.after || 1)) * (1 - at);
-    $("street-head").style.left = `${k * 100}%`;
-  };
-  tick();
-}
-function street(state, { info = null, plan = null, c = null, text = "" } = {}) {      // the screens of the street view: the accident with its caption, then the result
+function street(state, { info = null, c = null, text = "" } = {}) {      // the screens of the street view: the accident with its caption, then the result
   const on = state !== "off"; document.body.classList.toggle("street", on); $("street").hidden = !on; clearTimeout(street.hint);
-  if (!on) { bar(null); pause(false); return; }
+  if (!on) return;
   const card = $("street-card"), playing = $("street-play"), hint = $("street-hint");
   if (state === "watch") {                                // coming down through the clouds: only the way back shows
-    playing.hidden = card.hidden = true; bar(null); pause(false); return;
+    playing.hidden = card.hidden = true; return;
   }
-  if (state === "play") {                                 // set behind the clouds: what happens, where, and the bar of the scene
+  if (state === "play") {                                 // set behind the clouds: what happens and where
     $("street-story").textContent = info.text;
     $("street-where").textContent = `${place.state}, ${time(+$("hour").value)}, ${SKY[value("weather")]} on the ${ROADS[value("road")].toLowerCase()}`;
     const see = $("street-see"); see.textContent = "See the result"; see.disabled = !answers;
-    pause(false); bar(plan); playing.hidden = false; card.hidden = true;
+    playing.hidden = false; card.hidden = true;
     hint.textContent = touch ? "Drag to look around" : "Drag to look around · W A S D to walk · Scroll to zoom"; hint.classList.add("on"); street.hint = setTimeout(() => hint.classList.remove("on"), 7000);
     return;
   }
-  bar(null); pause(false); playing.hidden = true; hint.classList.remove("on");
+  playing.hidden = true; hint.classList.remove("on");
   if (state === "error") { $("street-title").textContent = "The models did not answer"; $("street-note").textContent = text; $("street-answers").innerHTML = ""; card.hidden = false; return; }
   const { a, b } = answers, most = c && [1, 2, 3].reduce((m, i) => (c[4 + i] > c[4 + m] ? i : m), 0);
   const boxes = pick => `<div class="boxes" role="img" aria-label="${pick ? `Severity ${pick} of 4` : "No severity"}">${[1, 2, 3, 4].map(k => (k === pick ? `<span class="on" style="background:${SEVERITY[k - 1].color}">${k}</span>` : `<span>${k}</span>`)).join("")}</div>`;
@@ -174,7 +179,7 @@ function street(state, { info = null, plan = null, c = null, text = "" } = {}) {
 
 async function goUp() {
   if (!map.down()) return;
-  menu(""); say(""); pause(false); if (busy) forget(); const id = run;
+  menu(""); say(""); if (busy) forget(); $("verdict").hidden = $("story").hidden = true; const id = run;
   if (answers) map.showArcs(answers.a, answers.b);
   const rising = map.rise(); setTimeout(() => street("off"), 420); await rising; street("off"); if (!answers && id === run) look();      // the street display goes once the clouds cover the picture
 }
@@ -270,7 +275,7 @@ async function randomAccident() {
   choose("weather", pick(Object.keys(presets).filter(w => w !== "snow" || cold))); choose("road", pick(Object.keys(ROADS)));      // no snow in summer
   $("month").value = month; $("weekday").value = Math.floor(Math.random() * 7); $("hour").value = Math.floor(Math.random() * 48) / 2;
   all("#flags input").forEach(i => { i.checked = Math.random() < 0.12; });
-  menu(""); fillNumbers(); showConditions(); const down = map.down(); await goTo(cell[0], cell[1], state); if (down) witness(true);      // at the roadside the new accident plays at once
+  menu(""); fillNumbers(); showConditions(); const down = map.down(); await goTo(cell[0], cell[1], state); if (down) { if (map.street()) witness(true); else ask(); }      // down on the road the new accident plays at once
 }
 
 // ---------- start ----------
@@ -291,6 +296,7 @@ async function start() {
   if (!real) $("past").hidden = true;
   map = await createMap($("scene"), { states, real, assets, onHover: hover,
     onPick: p => { if (!all(".menu").every(m => m.hidden)) return menu(""); if (busy) return; if (!p.state) return say("Choose a place inside the United States. The data has no accidents here."); hover(null); goTo(p.lat, p.lng, p.state); },
+    onStory(text) { $("story").textContent = text; $("story").hidden = !text; },
     onView(v) { document.body.dataset.view = v; showHint(v); },
     onStop() { say("The 3D picture stopped. Refresh the page to start it again.", true); $("intro-note").textContent = "The 3D picture stopped. Refresh the page to start it again."; } });
 
@@ -307,11 +313,11 @@ async function start() {
   $("day-close").addEventListener("click", () => { sound.play("click", 0.4); closeDay(); });
   $("day-view").addEventListener("click", () => { const table = $("day-view").getAttribute("aria-pressed") !== "true"; $("day-view").setAttribute("aria-pressed", table); $("day-table").hidden = !table; ring.draw(); });
   $("real-year").addEventListener("change", () => { map.globe.accidentYear(+$("real-year").value); showReal(); });
-  $("panel").addEventListener("submit", e => { e.preventDefault(); witness(); });
+  $("panel").addEventListener("submit", ask);
   $("panel").addEventListener("invalid", e => { menu("cond-menu"); e.target.closest("details").open = true; }, true);      // a wrong number may be inside a closed menu: open it
   $("random").addEventListener("click", randomAccident);
   $("street-again").addEventListener("click", () => witness(true)); $("street-leave").addEventListener("click", goUp); $("street-new").addEventListener("click", goUp);
-  $("street-see").addEventListener("click", () => reveal(run)); $("street-pause").addEventListener("click", () => { sound.play("click", 0.4); pause($("street-pause").getAttribute("aria-pressed") !== "true"); });
+  $("street-see").addEventListener("click", () => reveal(run)); $("witness").addEventListener("click", () => witness()); $("up").addEventListener("click", goUp);
   all("[data-go]").forEach(a => a.addEventListener("click", e => { e.preventDefault(); scrollTo({ top: 0, behavior: "smooth" }); goUp(); }));
   all("[data-menu]").forEach(b => b.addEventListener("click", () => { sound.play("click", 0.5); const open = b.getAttribute("aria-expanded") !== "true"; menu(open ? b.dataset.menu : ""); if (open && b.dataset.open) $(b.dataset.open).open = true; }));
   addEventListener("keydown", e => { if (e.key !== "Escape") return; if (map.street()) return goUp(); if (all(".menu").every(m => m.hidden)) closeDay(); else menu(""); });
