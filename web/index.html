@@ -136,11 +136,16 @@
     <div id="tip" class="tip" hidden></div>
   </main>
 
-  <section id="intro" class="intro">
-    <h1>How serious would this accident be?</h1>
-    <p>Two published AI models, trained on 7 million real accidents in the United States, answer the same question side by side.</p>
+  <section id="intro" class="intro" aria-label="Start">
+    <div class="intro-text">
+      <h1>How serious would this accident be?</h1>
+      <p>Two published AI models, trained on 7 million real accidents in the United States, answer side by side.</p>
+    </div>
     <div class="load"><i id="load"></i></div>
     <p id="intro-note" role="status">Loading the Earth</p>
+    <button id="fly" type="button" class="fly" hidden>Fly to Earth<svg viewBox="0 0 20 14" aria-hidden="true"><path d="M1 7h17M12 1l6 6-6 6"/></svg></button>
+    <p class="intro-brand"><svg viewBox="0 0 28 20" aria-hidden="true"><path d="M2 18a12 12 0 0 1 24 0"/><path class="b" d="M8 18a6 6 0 0 1 12 0"/></svg>Accident Severity</p>
+    <p class="scale-note">Sizes and distances are not to scale</p>
   </section>
 
   <section id="results" class="findings">
