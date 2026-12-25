@@ -37,8 +37,8 @@ export const PICTURES = `
   // From far away many towns fall into one pixel and their light is averaged, so faint light is then lifted a little
   vec3 lights(vec2 ll){
     float x = dot(read(tNight, tNightW, ll, vec2(-140., 8.), vec2(90., 54.)), vec3(.4, .4, .2)), l = smoothstep(.062, .9, x);
-    float far = smoothstep(.03, .3, length(gX)); l = pow(l, mix(.95, .62, far));
-    return mix(vec3(1., .46, .12), vec3(1., .8, .5), smoothstep(.2, .9, l)) * (l * .62 + l * l * l * .75) * (1. + .8 * far);
+    float far = smoothstep(.03, .3, length(gX)); l = pow(l, mix(1.08, .74, far));
+    return mix(vec3(1., .54, .2), vec3(1., .9, .74), smoothstep(.22, .8, l)) * (l * .42 + l * l * l * 1.15) * (1. + .6 * far);      // small and gold at the edge, warm white in the middle
   }
   vec3 cityGlow(vec2 ll){ return textureLod(tGlow, whole(ll), 0.).rgb; }
   // NASA MODIS: snow cover and resting plants of North America for every month (x: snow, y: how far the plants are from their greenest month)
@@ -69,7 +69,7 @@ const EARTH = {
       vec3 n = normalize(vP), V = normalize(cameraPosition - vP), S = uSun; float s = dot(n, S), face = max(dot(n, V), 0.);
       vec2 ll = degrees(vec2(atan(-n.z, n.x), asin(clamp(n.y, -1., 1.))));
       measure(ll); vec3 land = groundAt(ll); float sea = gSea;
-      float day = smoothstep(-.06, .26, s), dusk = exp(-pow((s - .01) / .1, 2.)); vec3 sunlight = mix(vec3(1., .4, .16), vec3(1., .95, .88), smoothstep(-.02, .34, s));
+      float day = smoothstep(-.05, .2, s), dusk = exp(-pow((s - .01) / .065, 2.)); vec3 sunlight = mix(vec3(1., .5, .26), vec3(1., .96, .9), smoothstep(-.02, .2, s));      // a narrow warm band where the sun sets, soft on both sides
       vec3 city = cityGlow(ll), east = normalize(vec3(n.z, 0., -n.x)), north = cross(n, east);
       // hills and mountains: NASA SRTM heights, lit from the side of the real sun (eight times higher than real, or they would not show from space)
       vec2 uv = (ll - vec2(-140., 8.)) / vec2(90., 54.); float kr = inside(uv), lamb = s;
@@ -83,27 +83,27 @@ const EARTH = {
       vec3 nw = n; float fine = smoothstep(.1, .012, length(gX));
       if (sea > .01 && fine > 0.) { vec2 q = ll * vec2(14., 18.) + uTime * vec2(.09, .05); nw = normalize(n + (east * (sin(q.x + 1.7 * sin(q.y * .7)) + .5 * sin(q.y * 2.3 - q.x * .9)) + north * (sin(q.y * 1.3 + 1.3 * sin(q.x * .8)) + .5 * sin(q.x * 2.1 + q.y))) * .035 * fine); }
       float shallow = kr > .001 ? (1. - textureLod(tRelief, uv, 3.2).g) * kr : 0., fres = pow(1. - face, 5.);
-      vec3 water = max(vec3(.0021, .0064, .021), land * .95) + vec3(.002, .012, .012) * shallow + vec3(.05, .11, .24) * fres * .5;      // NASA Blue Marble holds the colour of the sea: deep navy, turquoise over banks and reefs
-      float glint = pow(max(dot(reflect(-S, nw), V), 0.), 70.) * 1.1 + pow(max(dot(reflect(-S, n), V), 0.), 9.) * .06;
+      vec3 water = max(vec3(.0035, .013, .042), land * 1.15) + vec3(.003, .016, .016) * shallow + vec3(.05, .11, .24) * fres * .5;      // NASA Blue Marble holds the colour of the sea: deep navy, turquoise over banks and reefs
+      float glint = pow(max(dot(reflect(-S, nw), V), 0.), 40.) * .45 + pow(max(dot(reflect(-S, n), V), 0.), 7.) * .1;      // a soft sun glint
       // ground: moonlight (brighter on snow) and city lights at night, sunlight and a shining sea by day
-      vec3 dark = vec3(.0016, .0045, .014) + land * vec3(.03, .052, .125) + vec3(.025, .04, .085) * gSnow + (lights(ll) * (1. - day) + city * vec3(1., .5, .18) * .06) * (1. - .8 * uData);
+      vec3 dark = vec3(.001, .0022, .0055) + land * vec3(.018, .028, .06) + vec3(.016, .024, .05) * gSnow + (lights(ll) * (1. - day) + city * vec3(1., .66, .36) * .035) * (1. - .8 * uData);      // nearly black blue
       vec3 soil = mix(vec3(dot(land, vec3(.3, .59, .11))), land, .86);
       vec3 lit = mix(soil * 1.75 * max(lamb, 0.) * (1. + .5 * gWet * pow(max(dot(reflect(-S, n), V), 0.), 20.)), water * max(s, 0.), sea) * sunlight * 1.55 + sea * glint * sunlight * (.45 + .4 * fres);
-      lit += land * vec3(1., .32, .1) * dusk * .22 * (1. - sea);
+      lit += land * vec3(1., .32, .1) * dusk * .14 * (1. - sea);
       vec3 c = mix(dark, lit * (1. - .45 * uData), day);
       // clouds: a little above the ground, lit from the side of the sun, and glowing over big cities
       vec3 up = normalize(n + V * .009 / max(face, .22)); vec2 lc = degrees(vec2(atan(-up.z, up.x), asin(clamp(up.y, -1., 1.))));
       vec2 to = vec2(dot(S, east), dot(S, north)); to = to / max(length(to), .001) * vec2(1. / max(.3, cos(radians(ll.y))), 1.);
       float k = cloudAt(lc), relief = (k - cloudAt(lc + to * .7)) * .8;
-      vec3 moon = vec3(.034, .062, .135) * (.66 + 1.5 * relief) + city * vec3(1., .56, .24) * .42;
-      vec3 sunny = sunlight * (max(s + .1, 0.) * 1.42 * (.76 + 1.5 * relief)) + vec3(1., .3, .26) * dusk * .2 * (.6 + 2. * relief);
+      vec3 moon = vec3(.02, .034, .07) * (.66 + 1.5 * relief) + city * vec3(1., .62, .3) * .32;
+      vec3 sunny = sunlight * (max(s + .1, 0.) * 1.7 * (.76 + 1.5 * relief)) + vec3(1., .42, .3) * dusk * .12 * (.6 + 2. * relief);      // clear white clouds by day
       if (day > .01) c *= 1. - .5 * day * cloudAt(ll + to * .3);
       c = mix(c, mix(moon, sunny, smoothstep(-.16, .1, s)), k * .94);
       c += vec3(.75, .85, 1.) * uFlash * k * smoothstep(uWx.w, 0., length((ll - uWx.xy) * vec2(.75, 1.)));
       // air between the camera and the ground: a thin blue veil over the middle of the Earth that grows towards its edge and hides the ground there, as in NASA pictures
       float path = 1. - exp(-.055 / max(face, .03)), bright = smoothstep(-.2, .3, s), edge = pow(1. - face, 3.1);
-      c = c * (1. - path * .5) + (vec3(.12, .3, .8) * .5 * bright + vec3(.002, .006, .018) * (1. - bright)) * path;
-      c += vec3(.008, .024, .095) * bright * (.35 + .65 * sea) * (1. - .7 * k);      // sunlit air over the sea gives the deep blue of NASA's whole-Earth photos
+      c = c * (1. - path * .5) + (vec3(.12, .3, .8) * .45 * bright + vec3(.001, .0025, .007) * (1. - bright)) * path;
+      c += vec3(.012, .036, .12) * bright * (.35 + .65 * sea) * (1. - .7 * k);      // sunlit air over the sea gives the deep blue of NASA's whole-Earth photos
       c += vec3(1., .38, .16) * dusk * pow(max(dot(-V, S), 0.), 5.) * (edge * 1.3 + .03);
       gl_FragColor = vec4(c, 1.);
     }` };
@@ -114,10 +114,10 @@ const AIR = {
   fragmentShader: `uniform vec3 uSun; varying vec3 vP;
     void main(){
       vec3 D = normalize(vP - cameraPosition), Q = cameraPosition + D * max(0., -dot(cameraPosition, D)); float b = length(Q), h = max(0., b / ${R}. - 1.), s = dot(Q / b, uSun), to = max(dot(D, uSun), 0.);
-      float lit = smoothstep(-.2, .14, s), core = exp(-h * 330.), haze = exp(-h * 95.);
-      vec3 c = (vec3(.36, .6, 1.) * core * 1.05 + vec3(.1, .26, .8) * haze * .3) * lit;
-      c += vec3(1., .42, .14) * core * exp(-pow((s + .03) / .13, 2.)) * (.3 + 2.2 * pow(to, 8.)) + vec3(1., .55, .25) * haze * pow(to, 30.) * .9;
-      c += vec3(.2, .46, .26) * exp(-pow((h - .0145) / .0045, 2.)) * (1. - lit) * .055;
+      float lit = smoothstep(-.12, .14, s), core = exp(-h * 330.), haze = exp(-h * 95.);
+      vec3 c = (vec3(.36, .6, 1.) * core * 1.25 + vec3(.1, .26, .8) * haze * .22) * lit;      // thin and bright on the day side
+      c += vec3(1., .42, .14) * core * exp(-pow((s + .03) / .09, 2.)) * (.22 + 2.2 * pow(to, 8.)) + vec3(1., .55, .25) * haze * pow(to, 30.) * .9;
+      c += vec3(.2, .46, .26) * exp(-pow((h - .0145) / .0045, 2.)) * (1. - lit) * .018;      // almost nothing on the night side
       gl_FragColor = vec4(c * smoothstep(.058, .03, h), 1.);
     }` };
 
