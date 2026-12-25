@@ -21,7 +21,7 @@ const LAND = { green: ["#c3cda6", 0, 1], forest: ["#a7b791", 0, 0.9], dry: ["#dc
 const TOWERS = [[-2.3, -2.75, 0.8, 2.2], [-1.0, -3.2, 0.85, 3.1], [0.45, -3.35, 0.75, 2.6], [1.75, -3.05, 0.85, 2.9], [2.85, -2.15, 0.65, 1.7]];      // x, z, width, height
 const CACTI = [[-2.95, -2.45, 1.25], [-1.35, -3.55, 1.45], [1.25, -3.45, 1.05], [3.05, -2.35, 1.35], [-3.3, 2.35, 0.85]];
 const ROCKS = [[-2.2, -3.3, 0.2], [0.35, -3.9, 0.16], [2.25, -2.95, 0.24], [3.6, -1.75, 0.14], [-3.65, -1.6, 0.18], [2.85, 2.6, 0.17], [-2.4, 3.2, 0.13], [0.9, 3.85, 0.12]];
-const FLEET = [["sedan", "#f4f7fa"], ["suv", "#4a5a6e"], ["pickup", "#6f93c4"], ["hatch", "#dfe6ee"], ["sedan", "#5c6c80"], ["pickup", "#ffffff"], ["hatch", "#3f72b8"], ["suv", "#eef2f6"], ["sedan", "#8fa9c8"], ["hatch", "#77828f"], ["pickup", "#4b5563"], ["suv", "#8a97a6"]];
+const FLEET = [["sedan", "#f4f7fa"], ["suv", "#4a5a6e"], ["taxi", "#ffffff"], ["pickup", "#6f93c4"], ["hatch", "#dfe6ee"], ["compact", "#9a2b2b"], ["sedan", "#5c6c80"], ["pickup", "#ffffff"], ["taxi", "#ffffff"], ["hatch", "#3f72b8"], ["suv", "#eef2f6"], ["compact", "#c9ced6"], ["sedan", "#8fa9c8"], ["hatch", "#77828f"], ["pickup", "#4b5563"], ["suv", "#8a97a6"]];      // a taxi keeps its yellow
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...extra });
 // noise for the worn road, in GLSL
