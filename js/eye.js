@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { calm } from "./geo.js";
 
-const S = 1.45, TOP = 0.5, TALL = 0.37, QUIET = 6, LENS = 62, BELOW = 0.05;        // the road is drawn 1.45 times its size, its surface is 0.5 above the ground; eye height (1.7 m: a car is 1 unit, about 4.6 m); seconds before your head follows the cars again;
+const S = 1.45, TOP = 0.5, TALL = 0.385, QUIET = 6, LENS = 62, BELOW = 0.025;        // the road is drawn 1.45 times its size, its surface is 0.5 above the ground; eye height (1.77 m: a car is 1 unit, about 4.6 m; a little above head height, so the guard rail stays low in the picture); seconds before your head follows the cars again;
                                                           // the lens: 62 degrees from top to bottom; the eyes look a little below the crash, so the rail or kerb in front of you shows
 const KEYS = ["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = k => 1 - (1 - k) ** 3;
