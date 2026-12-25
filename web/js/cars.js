@@ -6,7 +6,7 @@ import { core, cut, flare, pool, underCar } from "./assets.js";
 // where the lamps are on each model: [headlight height, tail light height, distance from the middle]
 const LAMPS = { hatch: [0.18, 0.235, 0.165], suv: [0.26, 0.27, 0.2], pickup: [0.235, 0.25, 0.205], sedan: [0.17, 0.215, 0.165], ambulance: [0.25, 0.17, 0.22] };
 const spark = (color, power) => new THREE.SpriteMaterial({ map: flare, color: new THREE.Color(color).multiplyScalar(power), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-const HEAD = spark("#fff1d0", 3.4), TAIL = spark("#ff1c14", 2), BRAKE = spark("#ff1c14", 5), AMBER = spark("#ff8a12", 4.5), RED = spark("#ff1712", 6), BLUE = spark("#2a62ff", 7);
+const HEAD = spark("#fff1d0", 3.4), TAIL = spark("#ff1c14", 2), BRAKE = spark("#ff1c14", 7), AMBER = spark("#ff8a12", 4.5), RED = spark("#ff1712", 6), BLUE = spark("#2a62ff", 7);
 const flat = (map, color, blending) => new THREE.MeshBasicMaterial({ map, color, transparent: true, depthWrite: false, blending, polygonOffset: true, polygonOffsetFactor: -2 });
 const SHADE = cut(flat(underCar, "#000000", THREE.NormalBlending)), POOL = cut(flat(pool, "#ffe2ae", THREE.AdditiveBlending));
 const PLATE = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);

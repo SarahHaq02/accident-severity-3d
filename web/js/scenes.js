@@ -3,7 +3,7 @@
 import { STEP, Sim, body, corners, speed } from "./physics.js";
 
 export const SIZE = { hatch: [0.86, 0.46, 0.9], sedan: [1.0, 0.44, 1], suv: [1.1, 0.56, 1.5], pickup: [1.24, 0.54, 1.4] };      // length, width, weight
-const KINDS = Object.keys(SIZE), PAINT = ["#2f6fc4", "#f3f6fa", "#b3202a", "#20262e", "#c9ced6", "#1f7a5c", "#d98b1f", "#6d7885", "#8a1f3d", "#3d8fd1", "#e2d9c4"];
+const KINDS = Object.keys(SIZE), RED = "#b3202a", BLUE = "#2f6fc4", PAINT = ["#2f6fc4", "#f3f6fa", "#b3202a", "#20262e", "#c9ced6", "#1f7a5c", "#d98b1f", "#6d7885", "#8a1f3d", "#3d8fd1", "#e2d9c4"];
 export const TREE = 2.75;                                 // the tree that can fall in a storm
 export const TRACK = 2.2;                                 // the railway line crosses the road here
 const JUNCTION = ["junction", "traffic_signal", "stop", "give_way", "roundabout"], SLOW = ["crossing", "bump", "traffic_calming", "station", "amenity", "no_exit"];
@@ -26,7 +26,7 @@ const random = seed => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul
 
 // c: { road, half (half the road width), flags }, wide: may use every lane. Returns the starting positions and the drivers' behaviour.
 function begin(id, c, seed, wide) {
-  const r = random(seed), between = (a, b) => a + (b - a) * r(), side = () => (r() < 0.5 ? -1 : 1), kinds = [...KINDS].sort(() => r() - 0.5), paints = [...PAINT].sort(() => r() - 0.5); let n = 0;
+  const r = random(seed), between = (a, b) => a + (b - a) * r(), side = () => (r() < 0.5 ? -1 : 1), kinds = [...KINDS].sort(() => r() - 0.5), first = r() < 0.5 ? [RED, BLUE] : [BLUE, RED], paints = [...first, ...PAINT.filter(p => !first.includes(p)).sort(() => r() - 0.5)]; let n = 0;      // the first two cars, the ones that crash, are red and blue, so they are easy to tell apart
   const car = o => { const kind = o.kind || kinds[n % kinds.length], [long, wideCar, m] = SIZE[kind]; return body({ ...o, kind, paint: paints[n++ % paints.length], long, wide: wideCar, m }); };
   const lose = (b, w, brake = 1, slide = 1) => Object.assign(b, { loose: true, w: b.w + w, brake, slide });
   const after = (test, wait, act) => { let at = null; return (b, s) => { if (at === null && test(b, s)) at = s.t + wait; if (at !== null && s.t >= at) { act(b, s); at = Infinity; } }; };      // a driver reacts a moment later
