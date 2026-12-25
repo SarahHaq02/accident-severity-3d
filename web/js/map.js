@@ -11,7 +11,7 @@ import { sound } from "./sound.js";
 const wait = ms => new Promise(done => setTimeout(done, ms));
 const HAZE = { clear: 0.032, cloudy: 0.038, rain: 0.052, storm: 0.06, snow: 0.068, fog: 0.095 };      // how thick the air is in the street view: it hides the far end of the road
 
-export async function createMap(box, { states, real, assets, onPick, onHover, onStop, onView }) {
+export async function createMap(box, { states, real, assets, onPick, onHover, onStop, onStory, onView }) {
   const world = createWorld(box, { states, real, assets, onPick, onHover }), { scene, camera, controls, globe, cam, canvas } = world;
 
   // both models turn with the camera, so Model A is always on the left and Model B on the right; the road stays still, so you can look around it
@@ -102,6 +102,20 @@ export async function createMap(box, { states, real, assets, onPick, onHover, on
       if (hidden && view.down) { sound.play("whoosh", 0.35); await world.veil(1, 0.3); change(); world.veil(0, 0.5); } else { change(); if (fly) sound.play("whoosh", 0.2); }
     },
     setConditions(c) { now = c; const night = apply(); globe.setSun(c.hour, c.month, place.lng); globe.setWeather(c.weather); sound.scene({ weather: c.weather, night, road: c.road }); },
+    async accident() {                                    // a close shot of the crash, then back out while both models think
+      const id = ++view.crash; models.a.reset(); models.b.reset(); road.reset();
+      if (!view.down) await dive(); else { while (view.moving) await view.moving; closeUp(0.8); await world.arrived(); }
+      if (id !== view.crash) return;
+      const info = road.prepare(); onStory(info.text); await wait(calm ? 0 : 250);
+      if (id !== view.crash) return;
+      const wide = cam.wide ? 1 : 1.5; let fx = info.x * 1.45; const from = fx < -1 ? -1 : 1, shot = (x, y, z, look, s) => world.fly(new THREE.Vector3(fx + x * wide, y * wide, z * wide), new THREE.Vector3(fx, look, 0), s), far = Math.max(0, fx) * 0.75;      // looks at the place where the cars will meet
+      if (!calm) { cam.blur = 1; shot(-3.1 * from, 2.6, 7.8, 1.0, 1.3); await wait(Math.max(0, 1600 - info.first * 1000)); if (id !== view.crash) return; }
+      await road.accident(); if (id !== view.crash) return;
+      cam.shake = 0.75; models.a.think(true); models.b.think(true);
+      if (!calm) { fx = info.end * 1.45; shot((2.3 - far) * from, 2.4, 7.1, 0.9, info.hold / 1000 + 0.3); await wait(info.hold); if (id !== view.crash) return; }
+      road.normalSpeed(); road.help(); sound.siren(true); sound.think(true); sound.play("whoosh", 0.3); closeUp(1.5);
+      if (!calm) await world.arrived();
+    },
     async witness({ ready, hit: onHit } = {}) {          // you stand at the roadside: traffic drives past for a few seconds, then the accident happens in front of you
       const id = ++view.crash, again = view.street, lead = calm ? 0 : again ? 5.8 : 7; let hit = null;      // lead: seconds before the physics starts, while you come down and watch the traffic
       // ready(info, plan): the scene is set behind the clouds; plan says when the first hit and the arrival of help are due, in seconds on clock()
@@ -112,7 +126,7 @@ export async function createMap(box, { states, real, assets, onPick, onHover, on
         view.street = true; road.street(true); world.street(true, HAZE[now?.weather] || 0.03);
         const info = road.prepare(), spot = road.stand(info); road.witness(lead, info); view.info = info; Object.assign(view, { paused: false, timers: [], onHit });
         ready?.(info, { from: view.clock, hit: lead + info.first, after: calm ? 0 : Math.max(2.6, info.hold / 1000), slow: calm ? 0 : 1.3 });
-        hit = road.accident(lead); eye.start(spot, { x: info.x, y: 0.22, z: info.z }, calm ? 0.01 : again ? 1.4 : 2.6); onView("street");
+        hit = road.accident(lead); eye.start(spot, { x: info.x, y: 0.22, z: info.z }, calm ? 0.01 : again ? 1.4 : 2.6); onStory(""); onView("street");
       };
       if (!view.down) await dive(under);
       else await turnTo(async () => { sound.play("whoosh", 0.35); await world.veil(1, 0.35); if (id === view.crash) { under(); await world.settle(); } await world.veil(0, 0.6); });
@@ -139,7 +153,7 @@ export async function createMap(box, { states, real, assets, onPick, onHover, on
       await globe.move({ ...v, open: 0 }, 3.4, k => k * k * (3 - 2 * k)); if (now) globe.setSun(now.hour, now.month, place.lng);
       await wait(300); prepared ||= prepare();
     },
-    clearAnswers() { view.crash++; if (cam.blur && view.down) closeUp(); sound.think(false); sound.siren(false); road.reset(); models.a.reset(); models.b.reset(); globe.clear(); },
+    clearAnswers() { view.crash++; onStory(""); if (cam.blur && view.down) closeUp(); sound.think(false); sound.siren(false); road.reset(); models.a.reset(); models.b.reset(); globe.clear(); },
     zoom(f) { if (!view.down) return globe.zoom(f); if (view.street) return; const d = camera.position.clone().sub(controls.target); d.setLength(Math.min(cam.wide ? 48 : 100, Math.max(controls.minDistance, d.length() * f))); world.fly(controls.target.clone().add(d), controls.target.clone(), 0.4); },
     home() { return view.down ? closeUp(1) : globe.home(); },
   };
