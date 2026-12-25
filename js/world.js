@@ -198,7 +198,7 @@ export function createWorld(box, { states, real, assets, onPick, onHover }) {
     cam.wide = w > 860;
     if (cam.street) cam.low = cam.side = cam.right = 0;   // in the street view the card is put away and the whole picture is yours
     else if (cam.wide) { cam.low = 0; cam.side = card ? card.offsetLeft + card.offsetWidth : 0; cam.right = cam.space && dial && dial.offsetWidth ? w - dial.offsetLeft : 0; }
-    else { cam.low = card ? Math.max(0, h - card.offsetTop) + 8 : 0; cam.side = cam.right = 0; }
+    else { cam.low = card && card.offsetHeight ? Math.max(0, h - card.offsetTop) + 8 : 0; cam.side = cam.right = 0; }      // no card yet in the opening
     const shift = (cam.side - cam.right) / 2, W = w + 2 * Math.abs(shift), H = h + cam.low;
     camera.aspect = W / H; camera.setViewOffset(W, H, shift < 0 ? -2 * shift : 0, cam.low * (cam.wide ? 0.36 : 0.7), w, h); globe.resize(w, h, { low: cam.low, shift: shift * 0.6, side: cam.side, right: cam.right });
   }

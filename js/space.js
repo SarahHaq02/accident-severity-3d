@@ -16,19 +16,23 @@ const CORE = sky(266.4, -28.94), POLE = sky(192.86, 27.13);       // the middle 
 // far away: at: where the planet starts on its line (0 left, 1 right); speed: degrees a second along the line; off: degrees above (+) or below the line; depth: a little nearer or farther, so planets that pass each other do not cut into each other
 // Mercury has no picture of its own: it is grey and full of craters like the Moon, so the Moon's picture is used, a little warmer. Uranus and Neptune show almost no markings, only their colour.
 const BODIES = [
-  { name: "Mercury", map: "moon", tint: [1, 0.88, 0.74], deg: 0.44, phase: 70, gain: 1.35, at: 0.05, speed: 0.7, off: 0.9, depth: -90, spin: 0.004 },
-  { name: "Venus", map: "venus", deg: 0.78, x: 0.05, y: 0.62, phase: 105, gain: 2.3, at: 0.2, speed: 0.52, off: -0.45, depth: -60, spin: -0.002 },
-  { name: "Mars", map: "mars", deg: 0.64, x: 0.24, y: 0.52, phase: 35, at: 0.36, speed: 0.37, off: 0.35, depth: -30, spin: 0.03 },
-  { name: "Jupiter", map: "jupiter", deg: 1.4, x: 0.43, y: 0.44, phase: 11, at: 0.56, speed: 0.24, off: -0.25, depth: 0, spin: 0.05 },
-  { name: "Saturn", map: "saturn", deg: 1.02, x: 0.62, y: 0.4, phase: 6, ring: true, at: 0.76, speed: 0.17, off: 0.4, depth: 30, spin: 0.045 },
-  { name: "Uranus", color: [0.62, 0.86, 0.9], deg: 0.5, phase: 4, at: 0.9, speed: 0.11, off: -0.6, depth: 60, spin: 0.02 },
-  { name: "Neptune", color: [0.32, 0.5, 0.96], deg: 0.48, phase: 3, at: 0.66, speed: 0.08, off: 0.75, depth: 90, spin: 0.02 },
+  { name: "Mercury", map: "moon", tint: [1, 0.88, 0.74], deg: 0.44, phase: 70, gain: 1.35, at: 0.05, speed: 0.7, off: 0.9, depth: -90, spin: 0.004, orb: [0.32, -18, 0.8, 0.012, 40] },
+  { name: "Venus", map: "venus", deg: 0.78, x: 0.05, y: 0.62, phase: 105, gain: 2.3, at: 0.2, speed: 0.52, off: -0.45, depth: -60, spin: -0.002, orb: [0.59, 44, 0.55, 0.023, 30] },
+  { name: "Mars", map: "mars", deg: 0.64, x: 0.24, y: 0.52, phase: 35, at: 0.36, speed: 0.37, off: 0.35, depth: -30, spin: 0.03, orb: [1.16, -39, 0.3, 0.023, 60] },
+  { name: "Jupiter", map: "jupiter", deg: 1.4, x: 0.43, y: 0.44, phase: 11, at: 0.56, speed: 0.24, off: -0.25, depth: 0, spin: 0.05, orb: [1.25, -30, 0.18, 0.068, 70] },
+  { name: "Saturn", map: "saturn", deg: 1.02, x: 0.62, y: 0.4, phase: 6, ring: true, at: 0.76, speed: 0.17, off: 0.4, depth: 30, spin: 0.045, orb: [1.34, 34, 0.13, 0.048, 70] },
+  { name: "Uranus", color: [0.62, 0.86, 0.9], deg: 0.5, phase: 4, at: 0.9, speed: 0.11, off: -0.6, depth: 60, spin: 0.02, orb: [1.42, -52, 0.09, 0.019, 70] },
+  { name: "Neptune", color: [0.32, 0.5, 0.96], deg: 0.48, phase: 3, at: 0.66, speed: 0.08, off: 0.75, depth: 90, spin: 0.02, orb: [1.77, -49, 0.07, 0.017, 70] },
   { name: "Moon", map: "moon", deg: 2.2, x: 0.86, x2: 0.3, y: 0.5, phase: 62, gain: 2.05, moon: true },
 ];
 // the Moon seen from far: orbit in Earth radii (the real one is 60), size in Earth widths (the real Moon is 0.27 Earths wide, but it passes much closer here), seconds for one trip round the Earth;
 // lean: the orbit is tipped away from the camera's usual place above America, so it is seen almost from the side
 const MOON = { orbit: 1.5, size: 0.2, trip: 90, lean: 17 };
-const BAND = { tilt: -4, above: 1.42, below: -1.24 };      // the line of the planets: its slope in degrees, and how far above the middle of the Earth it runs (1: the top edge of the Earth); on a phone it runs below the Earth, clear of the dial
+const BAND = { tilt: -4, above: 1.42, below: -1.24 };
+// the opening (mockup 1): the sun at the left edge, thin orbits round it, every planet on its own orbit, and the Earth large in front, on its orbit
+// measured from the middle of the Earth on the screen, in units of the screen height (narrow screens: the width): the middle of the orbits, how flat and tilted they look,
+// the size of the Earth's orbit, and the sun with its glow (sun: its middle; glow: radius of the whole picture of the sun, of which the disc is the inner 42%)
+const ORRERY = { mid: [-0.767, -0.452], flat: 0.25, tilt: 15, earth: 1.282, sun: [-0.78, -0.29], glow: 0.6, rings: [0.32, 0.59, 1, 1.16, 1.25, 1.34, 1.42, 1.77] };      // the line of the planets: its slope in degrees, and how far above the middle of the Earth it runs (1: the top edge of the Earth); on a phone it runs below the Earth, clear of the dial
 
 const BALL = {
   vertexShader: "varying vec3 vN; void main(){ vN = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
@@ -137,6 +141,24 @@ export function createSpace({ maps, stars }, base, R) {
     fragmentShader: "uniform float uA; varying float vK; void main(){ gl_FragColor = vec4(vec3(.62, .74, 1.) * uA * vK, 1.); }" }));
   line.frustumCulled = false; line.visible = false; group.add(line);
 
+  // the opening: the orbits, the sun at the left edge, and a ring that goes out from the Earth (mockup 1)
+  const orbits = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: "#d6deec", transparent: true, opacity: 0, depthWrite: false })); orbits.frustumCulled = false; orbits.visible = false; group.add(orbits);
+  const sunPic = document.createElement("canvas"); sunPic.width = sunPic.height = 512;
+  { const x = sunPic.getContext("2d"), c = 256, disc = 0.42 * 256, rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(7);
+    let g = x.createRadialGradient(c, c, disc * 0.9, c, c, 256); for (const [at, col] of [[0, "rgba(255,170,50,.75)"], [0.12, "rgba(255,140,30,.42)"], [0.35, "rgba(255,110,20,.16)"], [0.7, "rgba(255,90,10,.05)"], [1, "rgba(255,80,0,0)"]]) g.addColorStop(at, col); x.fillStyle = g; x.fillRect(0, 0, 512, 512);      // corona
+    x.save(); x.translate(c, c); x.globalCompositeOperation = "lighter"; for (let i = 0; i < 90; i++) { const a = rnd() * Math.PI * 2, len = disc * (1.15 + rnd() * 0.55), w = 0.01 + rnd() * 0.025; x.rotate(a); const l = x.createLinearGradient(disc * 0.95, 0, len, 0); l.addColorStop(0, "rgba(255,190,80,.16)"); l.addColorStop(1, "rgba(255,150,40,0)"); x.fillStyle = l; x.beginPath(); x.moveTo(disc * 0.95, -disc * w); x.lineTo(len, 0); x.lineTo(disc * 0.95, disc * w); x.fill(); x.rotate(-a); } x.restore();      // faint rays
+    g = x.createRadialGradient(c - disc * 0.12, c - disc * 0.1, 0, c, c, disc); for (const [at, col] of [[0, "#fffbe0"], [0.4, "#ffe680"], [0.75, "#ffc93d"], [0.93, "#ffa424"], [1, "#f58a1a"]]) g.addColorStop(at, col);
+    x.beginPath(); x.arc(c, c, disc, 0, Math.PI * 2); x.fillStyle = g; x.fill(); x.save(); x.clip();      // the disc, darker at the edge
+    for (let i = 0; i < 900; i++) { const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * disc, s = 1.5 + rnd() * 4.5; x.fillStyle = rnd() < 0.55 ? `rgba(215,120,20,${0.04 + rnd() * 0.09})` : `rgba(255,250,210,${0.05 + rnd() * 0.1})`; x.beginPath(); x.arc(c + Math.cos(a) * d, c + Math.sin(a) * d, s, 0, Math.PI * 2); x.fill(); }      // grains on the surface
+    x.restore(); }
+  const sunMap = new THREE.CanvasTexture(sunPic); sunMap.colorSpace = THREE.SRGBColorSpace; const sunDisc = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunMap, transparent: true, depthWrite: false, opacity: 0, toneMapped: false })); sunDisc.visible = false; group.add(sunDisc);
+  const ringBox = document.createElement("div"); ringBox.className = "earth-ring"; ringBox.innerHTML = "<i></i>"; const earthRing = new CSS2DObject(ringBox); earthRing.visible = false; world.add(earthRing);
+  const E = new THREE.Vector2(), P = new THREE.Vector3(); let drawn = "", openT = 0;      // openT: seconds since the opening began, so the planets start where they are meant to
+  const opened = (cx, cy, a, t, out) => {               // a point of an orbit on the screen (t: angle on the orbit), as a direction from the camera
+    const k = ORRERY.tilt * rad, ox = a * Math.cos(t), oy = ORRERY.flat * a * Math.sin(t);
+    return out.copy(toCamera(look(cx + ox * Math.cos(k) - oy * Math.sin(k), cy + ox * Math.sin(k) + oy * Math.cos(k), screen.w, screen.h)));
+  };
+
   // shooting stars: a few at most, each lives about a second
   const streaks = Array.from({ length: 3 }, () => { const s = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0), new THREE.ShaderMaterial({ ...STREAK, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uA: { value: 0 } } })); s.visible = false; s.frustumCulled = false; s.matrixAutoUpdate = false; group.add(s); return { s, life: 0, k: 1 }; });
   let wait = 2.5;
@@ -184,10 +206,23 @@ export function createSpace({ maps, stars }, base, R) {
     // every frame: the sky goes with the camera; each body is lit from the side of the screen where the sun is, at its own phase
     // (the outer planets are almost fully lit, as we always see them; the Moon is a bright gibbous Moon)
     // far: 0 close to a place, 1 when the whole Earth shows; still: no movement (for people who switched animations off)
-    frame(camera, S, earth, { far = 0, t = 0, dt = 0, still = false } = {}) {
+    // open: 1 in the opening, where the planets stand on their orbits round the sun, 0 once the camera has flown to the Earth
+    frame(camera, S, earth, { far = 0, t = 0, dt = 0, still = false, open = 0 } = {}) {
       group.position.copy(camera.position); group.quaternion.copy(camera.quaternion); group.updateMatrixWorld();
       const s = S.clone().applyQuaternion(q.copy(camera.quaternion).invert()), time = still ? 0 : t, span = Math.max(band.span, 1e-3);
       points.material.uniforms.uTime.value = time;
+      // the opening: where the Earth is on the screen and how big; the orbits are drawn again only when that changes
+      P.set(0, 0, 0).project(camera); E.set((P.x + 1) / 2 * screen.w, (1 - P.y) / 2 * screen.h); const unit = Math.min(screen.h, screen.w * 0.95), cx = E.x + ORRERY.mid[0] * unit, cy = E.y + ORRERY.mid[1] * unit;
+      const earthPx = screen.px * Math.tan(Math.asin(Math.min(1, R / camera.position.length())));
+      orbits.visible = sunDisc.visible = open > 0.01; earthRing.visible = open > 0.5; if (open > 0 && !still) openT += dt;
+      if (open > 0.01) {
+        const key = `${E.x.toFixed(1)}|${E.y.toFixed(1)}|${unit.toFixed(1)}`;
+        if (key !== drawn) { drawn = key; const pts = []; for (const ring of ORRERY.rings) for (let i = 0; i < 120; i++) for (const j of [i, i + 1]) { opened(cx, cy, ring * ORRERY.earth * unit, j / 120 * Math.PI * 2, tmp).multiplyScalar(FAR * 0.9); pts.push(tmp.x, tmp.y, tmp.z); } orbits.geometry.dispose(); orbits.geometry = new THREE.BufferGeometry(); orbits.geometry.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3)); }
+        orbits.material.opacity = 0.2 * open * open;
+        const sx = E.x + ORRERY.sun[0] * unit, sy = E.y + ORRERY.sun[1] * unit; sunDisc.position.copy(toCamera(look(sx, sy, screen.w, screen.h))).multiplyScalar(FAR * 0.8); sunDisc.scale.setScalar(FAR * 0.8 * 2 * ORRERY.glow * unit / screen.px); sunDisc.material.opacity = open;
+        ringBox.style.setProperty("--size", `${Math.round(earthPx * 2.04)}px`);
+        s.lerp(w.copy(sunDisc.position).normalize(), open).normalize();      // in the opening the planets are lit from the sun at the left
+      }
       for (const b of bodies) {
         const u = b.mesh.material.uniforms; let fade, d;
         if (b.moon) { fade = b.shown ? 1 - far : 0; d = b.near; }      // the Moon of the close picture makes way for the one on its orbit
@@ -196,18 +231,19 @@ export function createSpace({ maps, stars }, base, R) {
           d = along(psi, w).addScaledVector(band.n, Math.tan(b.off * rad)).normalize();
           if (b.near) { d.lerp(b.near, 1 - far).normalize(); fade = 1 - far + far * ends; } else fade = far * ends;
           if (span < 4 * rad && !b.near) fade = 0;
+          if (open > 0.001) { opened(cx, cy, b.orb[0] * ORRERY.earth * unit, (b.orb[1] + openT * b.orb[2]) * rad, tmp); d.lerp(tmp, open).normalize(); fade += (1 - fade) * open; }      // in the opening: on its own orbit
         }
         u.uFade.value = fade; b.mesh.visible = fade > 0.01;
         if (!b.mesh.visible) { b.label.visible = false; continue; }
-        const dist = NEAR + (b.depth || 0) * far, size = dist * Math.tan(b.deg * rad / 2);
+        const deg = b.orb && open > 0 ? b.deg + (2 * Math.atan(b.orb[3] * unit / screen.px) / rad - b.deg) * open : b.deg, dist = NEAR + (b.depth || 0) * far, size = dist * Math.tan(deg * rad / 2);
         b.mesh.position.copy(d).multiplyScalar(dist); b.mesh.scale.setScalar(size); m.lookAt(O, b.mesh.position, UP); b.mesh.quaternion.setFromRotationMatrix(m);
         b.label.position.copy(b.mesh.position).addScaledVector(v.set(0, -1, 0).applyQuaternion(b.mesh.quaternion), size * (b.ring ? 1.25 : 1.35));
         u.uSpin.value = (time * b.spin) % 1;
         const ahead = w.copy(b.mesh.position).normalize(), side = v.copy(s).addScaledVector(ahead, -s.dot(ahead)); if (side.lengthSq() < 0.003) side.set(1, 0.25, 0);
-        u.uL.value.copy(side.normalize()).multiplyScalar(Math.sin(b.phase * rad)).addScaledVector(ahead, -Math.cos(b.phase * rad)).applyQuaternion(q.copy(b.mesh.quaternion).invert());
+        const phase = b.orb ? b.phase + (b.orb[4] - b.phase) * open : b.phase; u.uL.value.copy(side.normalize()).multiplyScalar(Math.sin(phase * rad)).addScaledVector(ahead, -Math.cos(phase * rad)).applyQuaternion(q.copy(b.mesh.quaternion).invert());
         v.copy(b.mesh.position).applyMatrix4(probe.projectionMatrix); b.at2 = [(v.x + 1) / 2 * screen.w, (1 - v.y) / 2 * screen.h];
         b.mesh.getWorldPosition(v); ray.set(camera.position, v.sub(camera.position).normalize());
-        b.label.visible = fade > 0.6 && !ray.intersectsSphere(earth) && b.at2[0] > screen.left && b.at2[0] < screen.right;      // no name over the Earth, or under the card and the dial
+        b.label.visible = open > 0.5 && fade > 0.6 && !ray.intersectsSphere(earth) && b.at2[0] > screen.left && b.at2[0] < screen.right && b.at2[1] > 0 && b.at2[1] < screen.h;      // names only in the opening; never over the Earth
       }
       const named = [];      // when planets pass each other, only the bigger one keeps its name
       for (const b of big) { if (!b.label.visible) continue; if (named.some(o => Math.abs(o[0] - b.at2[0]) < 74 && Math.abs(o[1] - b.at2[1]) < 30)) b.label.visible = false; else named.push(b.at2); }
@@ -215,11 +251,11 @@ export function createSpace({ maps, stars }, base, R) {
       // the Moon on its orbit
       const on = far > 0.01; moon.visible = track.visible = halo.visible = on; halo.material.opacity = 0.1 * far; v.copy(S).transformDirection(camera.matrixWorldInverse); const aside = Math.hypot(v.x, v.y); sunSide.value.set(v.x / (aside || 1), v.y / (aside || 1), aside); moonName.visible = false; line.visible = on && span > 0; line.material.uniforms.uA.value = 0.09 * far;
       if (on) {
-        orbit(1.1 + time * Math.PI * 2 / MOON.trip, moon.position); moon.lookAt(O); moon.updateMatrixWorld();
+        orbit(1.1 + time * Math.PI * 2 / MOON.trip, moon.position); moon.scale.setScalar(R * MOON.size * (1 - 0.4 * open)); moon.lookAt(O);      // smaller in the opening, beside the planets moon.updateMatrixWorld();
         moon.material.uniforms.uFade.value = far; moon.material.uniforms.uL.value.copy(S).applyQuaternion(q.copy(moon.quaternion).invert());
-        track.material.opacity = 0.15 * far;
-        moonName.position.copy(moon.position).addScaledVector(camera.up, -R * MOON.size * 1.25);
-        ray.set(camera.position, v.copy(moon.position).sub(camera.position).normalize()); const mx = (v.copy(moon.position).project(camera).x + 1) / 2 * screen.w; moonName.visible = far > 0.6 && !ray.intersectsSphere(earth) && mx > screen.left && mx < screen.right;
+        track.material.opacity = 0.15 * far * (1 - open);
+        moonName.position.copy(moon.position).addScaledVector(camera.up, -R * MOON.size * (1 - 0.4 * open) * 1.25);
+        ray.set(camera.position, v.copy(moon.position).sub(camera.position).normalize()); const mx = (v.copy(moon.position).project(camera).x + 1) / 2 * screen.w; moonName.visible = open > 0.5 && far > 0.6 && !ray.intersectsSphere(earth) && mx > screen.left && mx < screen.right;
       }
 
       // shooting stars: now and then one crosses the free sky, aslant and downwards

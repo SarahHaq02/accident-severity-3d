@@ -131,7 +131,14 @@ export async function createMap(box, { states, real, assets, onPick, onHover, on
     clock: () => view.clock, pause(on) { view.paused = on && view.street; },
     showArcs(a, b, opts) { globe.showAnswers(a, b, opts); },
     sunAt(hour) { if (now) globe.setSun(hour, now.month, place.lng); },      // the time-lapse moves the sun without changing the conditions
-    async arrive() { const v = globe.view(); Object.assign(globe.state, { lat: v.lat - 9, lng: v.lng - 26, dist: v.dist * 2.1, tilt: 34 }); await globe.move(v, 3, k => 1 - (1 - k) ** 3.2); await wait(300); prepared ||= prepare(); },      // the first look: the camera glides in
+    opening() { globe.open(); if (now && !calm) globe.setSun(now.hour - 1, now.month, place.lng); setTimeout(() => { prepared ||= prepare(); }, 600); },      // the solar system; the sun stands an hour earlier, and the road is prepared behind it
+    async arrive() {                                      // Fly to Earth: down to the whole Earth while the sun sets there and the city lights come on
+      const v = globe.view(), hour = now?.hour, start = performance.now();
+      const dusk = () => { const k = Math.min(1, (performance.now() - start) / 3400); if (now) globe.setSun(hour - 1 + k * k * (3 - 2 * k), now.month, place.lng); if (k < 1) requestAnimationFrame(dusk); };
+      if (now && !calm) dusk();
+      await globe.move({ ...v, open: 0 }, 3.4, k => k * k * (3 - 2 * k)); if (now) globe.setSun(now.hour, now.month, place.lng);
+      await wait(300); prepared ||= prepare();
+    },
     clearAnswers() { view.crash++; if (cam.blur && view.down) closeUp(); sound.think(false); sound.siren(false); road.reset(); models.a.reset(); models.b.reset(); globe.clear(); },
     zoom(f) { if (!view.down) return globe.zoom(f); if (view.street) return; const d = camera.position.clone().sub(controls.target); d.setLength(Math.min(cam.wide ? 48 : 100, Math.max(controls.minDistance, d.length() * f))); world.fly(controls.target.clone().add(d), controls.target.clone(), 0.4); },
     home() { return view.down ? closeUp(1) : globe.home(); },

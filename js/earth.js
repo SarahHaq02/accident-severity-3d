@@ -183,18 +183,19 @@ export function createGlobe(box, { states, real, assets, onPick, onHover }) {
 
   // ---------- camera: always looks north; drag turns the Earth, the wheel changes the height ----------
   // two looks: the whole Earth hanging in space (far, the start), and the close look at a place (zoom in); the wheel and the buttons move smoothly between them
-  const g = { ...HOME, vLat: 0, vLng: 0, goal: null, fly: null, sway: 0, warp: 0, active: true, touched: false, near: false }, F = new THREE.Vector3(), N = new THREE.Vector3(), size = { w: 1, h: 1, whole: 0, lift: 0 };
+  const g = { ...HOME, vLat: 0, vLng: 0, goal: null, fly: null, sway: 0, warp: 0, active: true, touched: false, near: false, open: 0 }, F = new THREE.Vector3(), N = new THREE.Vector3(), size = { w: 1, h: 1, whole: 0, lift: 0, f: 1, drop: 0 };      // open: 1 in the opening (space.js)
   const fit = () => HOME.dist * clamp(1.5 / (size.w / size.h), 1, 1.9);                            // the close look: narrow screens look from farther away
   const whole = () => size.whole || fit() * 5;                                                      // far enough to see the whole Earth, set by the size of the screen
   const out = dist => { const k = clamp((dist - fit()) / Math.max(1, whole() - fit()), 0, 1); return k * k * (3 - 2 * k); };      // 0: the close look, 1: the whole Earth
   function aim() {
     const sway = calm ? 0 : Math.sin(g.sway * 0.13) * 0.9; toDir(g.lat, g.lng + sway, F); N.set(0, 1, 0).addScaledVector(F, -F.y).normalize();
     camera.position.copy(F).multiplyScalar(R + g.dist * Math.cos(g.tilt * rad)).addScaledVector(N, -g.dist * Math.sin(g.tilt * rad)); camera.up.copy(N); camera.lookAt(F.multiplyScalar(R));
-    camera.rotateX(-size.lift * out(g.dist)); camera.updateMatrixWorld();      // from far, look down a little, so the Earth sits in the middle of the free space
+    camera.rotateX(-size.lift * out(g.dist) + size.drop * g.open); camera.updateMatrixWorld();      // from far, look down a little, so the Earth sits in the middle of the free space; in the opening it sits lower, under the question
   }
   const tiltFor = dist => dist <= fit() ? clamp(30 + (dist - 30) * 0.4, 26, HOME.tilt) : HOME.tilt * (1 - out(dist));      // far away, the camera looks straight at the Earth, which then shows whole
-  const move = (to, seconds, curve = ease) => new Promise(done => { if (g.fly) g.fly.done(); g.vLat = g.vLng = 0; g.fly = { k: 0, seconds: calm ? 0.01 : seconds, curve, from: { lat: g.lat, lng: g.lng, dist: g.dist, tilt: g.tilt, warp: g.warp }, to: { warp: 0, ...to }, done }; });
+  const move = (to, seconds, curve = ease) => new Promise(done => { if (g.fly) g.fly.done(); g.vLat = g.vLng = 0; g.fly = { k: 0, seconds: calm ? 0.01 : seconds, curve, from: { lat: g.lat, lng: g.lng, dist: g.dist, tilt: g.tilt, warp: g.warp, open: g.open }, to: { warp: 0, ...to }, done }; });
   const view = (far = !g.near) => { const lat = clamp(HOME.lat + (spot.lat - 38) * 0.5, 20, 46), lng = HOME.lng + (spot.lng + 90) * (size.w < size.h ? 0.95 : 0.62); return far ? { lat: lat - DROP, lng, dist: whole(), tilt: 0 } : { lat, lng, dist: fit(), tilt: HOME.tilt }; };
+  const opening = () => { const v = view(true); return { ...v, lng: v.lng + 16, dist: R / Math.sin(Math.atan(Math.max(0.197 * Math.min(size.h, size.w * 0.95), size.w < 861 ? 0.26 * size.w : 0) / size.f)) - R, open: 1 }; };      // the whole Earth, smaller, among the orbits of the planets
 
   const canvas = box.querySelector("canvas"), ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), sphere = new THREE.Sphere(new THREE.Vector3(), R), touch = new Map(); let pressed = null, apart = 0;
   const under = e => { const r = canvas.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); ray.setFromCamera(mouse, camera); const p = ray.ray.intersectSphere(sphere, v); if (!p) return null; p.normalize(); return { lat: Math.asin(p.y) / rad, lng: Math.atan2(-p.z, p.x) / rad }; };
@@ -222,10 +223,11 @@ export function createGlobe(box, { states, real, assets, onPick, onHover }) {
       camera.aspect = W / H; camera.setViewOffset(W, H, shift < 0 ? -2 * shift : 0, low * 0.55, w, h);
       // the whole Earth: about 3/5 of the free height across (on a phone, 3/4), and never wider than 9/10 of the free width
       const phone = w < 861, top = phone ? 60 : 76, bottom = h - (phone ? low : 48), f = H / (2 * Math.tan(18 * rad)), r = Math.min((bottom - top) * (phone ? 0.37 : 0.3), Math.max(120, w - side - right - (phone ? 0 : 72)) * 0.45);
-      size.whole = R / Math.sin(Math.atan(r / f)) - R; size.lift = Math.atan((H / 2 - low * 0.55 - (top + bottom) / 2) / f);
-      if (!g.touched && !g.fly) Object.assign(g, view()); aim();
+      size.whole = R / Math.sin(Math.atan(r / f)) - R; size.lift = Math.atan((H / 2 - low * 0.55 - (top + bottom) / 2) / f); size.f = f; size.drop = Math.atan((h * 0.62 - (top + bottom) / 2) / f);
+      if (!g.touched && !g.fly) Object.assign(g, g.open ? opening() : view()); aim();
       space.layout(camera, { w, h, side, right, top, low, dist: fit(), tilt: HOME.tilt, phone, ball: r / f, lift: size.lift });
     },
+    open() { Object.assign(g, opening()); aim(); },      // the opening: the solar system, until Fly to Earth
     setActive(on) { g.active = on; el.style.visibility = on ? "" : "hidden"; if (!on) { mark(null); touch.clear(); pressed = null; canvas.style.cursor = ""; } },
     setPlace(lat, lng, state, code, fly = true) {
       Object.assign(spot, { lat, lng, on: true }); toDir(lat, lng, v); dot.position.copy(v).multiplyScalar(R * 1.002); name.position.copy(dot.position); wx.x = lng; wx.y = lat;
@@ -239,7 +241,7 @@ export function createGlobe(box, { states, real, assets, onPick, onHover }) {
     setWeather(weather) { const [amount, wide] = { clear: [-0.85, 9], cloudy: [0.72, 7], rain: [0.86, 7.5], storm: [1, 8], snow: [0.82, 7.5], fog: [0.62, 5.5] }[weather]; wx.z = amount; wx.w = wide; storm = weather === "storm"; shared.uKind.value.set(weather === "snow" ? 1 : 0, ["rain", "storm"].includes(weather) ? 1 : 0, storm ? 1 : 0, 0); },
     showAnswers(a, b, { grow = true } = {}) {                // grow: false changes the answer that is already shown, without fading it in again (the time-lapse)
       const again = !grow && last; last = { a, b }; split = a.severity !== b.severity ? 1 : 0;
-      if (!again) { ping.visible = true; both.element.hidden = false; both.element.classList.remove("on"); }
+      if (!again) { both.element.hidden = false; both.element.classList.remove("on"); }
       write(both, split ? `<span class="long">Model </span>A says ${a.severity}, <span class="long">Model </span>B says ${b.severity}` : `Both models say ${a.severity}, ${SEVERITY[a.severity - 1].name.toLowerCase()}`);
       both.element.classList.toggle("split", !!split); both.element.style.setProperty("--sev", SEVERITY[a.severity - 1].color);
       place();
@@ -258,16 +260,17 @@ export function createGlobe(box, { states, real, assets, onPick, onHover }) {
         if (g.goal !== null) { const was = out(g.dist); g.dist += (g.goal - g.dist) * Math.min(1, dt * 7); g.tilt = tiltFor(g.dist); g.lat = clamp(g.lat - DROP * (out(g.dist) - was), 4, 58); if (Math.abs(g.goal - g.dist) < 0.05) g.goal = null; }
         if (!touch.size) { g.lng += g.vLng; g.lat = clamp(g.lat + g.vLat, 4, 58); const slow = Math.exp(-dt * 4.2); g.vLng *= slow; g.vLat *= slow; }
       }
-      aim(); space.frame(camera, S, sphere, { far: clamp((out(g.dist) - 0.3) / 0.55, 0, 1), t, dt, still: calm }); el.classList.toggle("away", g.warp > 0.12);
+      aim(); space.frame(camera, S, sphere, { far: clamp((out(g.dist) - 0.3) / 0.55, 0, 1), t, dt, still: calm, open: g.open }); el.classList.toggle("away", g.warp > 0.12);
       // sun: fades out when it goes behind the Earth, and turns orange close to the edge
       const far = camera.position.length(), beside = Math.acos(clamp(camera.position.dot(S) / far, -1, 1)) / rad, above = 180 - Math.asin(R / far) / rad - beside, seen = clamp((above + 1.6) / 2.8, 0, 1);
-      sun.forEach((s, i) => { s.position.copy(camera.position).addScaledVector(S, 1400); s.material.opacity = seen * [1, 0.34, 0.3][i]; s.visible = seen > 0.01; s.material.color.copy(s.userData.color).lerp(tint.set("#ff8a4a"), clamp(1 - above / 9, 0, 1) * 0.45); });
+      sun.forEach((s, i) => { s.position.copy(camera.position).addScaledVector(S, 1400); s.material.opacity = seen * [1, 0.34, 0.3][i] * (1 - g.open); s.visible = seen > 0.01 && g.open < 0.99; s.material.color.copy(s.userData.color).lerp(tint.set("#ff8a4a"), clamp(1 - above / 9, 0, 1) * 0.45); });
       flash -= dt; if (storm && !calm && flash < 0) flash = 1.6 + Math.random() * 4; const f = storm && flash < 0.42 && flash > 0 ? Math.abs(Math.sin(flash * 38)) * flash * 3.2 : 0; shared.uFlash.value = f;
       shared.uSeason.value.z = Math.min(1, shared.uSeason.value.z + dt / 0.8);
       if (dots) { const u = dots.uniforms, e = clock.hour + clock.zone; u.uOn.value += (clock.on - u.uOn.value) * Math.min(1, dt * 4); dots.points.visible = u.uOn.value > 0.01; shared.uData.value = u.uOn.value; u.uStill.value = clock.still ? 1 : 0; u.uFrom.value = e; u.uNow.value = clock.still ? e + (calm ? 0.999 : (t / 6) % 1) : e; }
       if (last) { both.element.classList.add("on"); place(); }
       const u = ping.material.uniforms.uSplit; u.value += ((last ? split : 0) - u.value) * Math.min(1, dt * 5);
-      toDir(spot.lat, spot.lng, v); const front = v.dot(w.copy(camera.position).normalize()) > R / far; dot.visible = name.visible = spot.on && front;      // hidden when the place is behind the edge
+      toDir(spot.lat, spot.lng, v); const front = v.dot(w.copy(camera.position).normalize()) > R / far; dot.visible = name.visible = spot.on && front && g.open < 0.5;      // hidden when the place is behind the edge
+      ping.visible = !!last && g.open < 0.4; borders.material.opacity = 0.09 * (1 - g.open); borders.visible = g.open < 0.99;      // no wave and no state lines in the opening
       return f;
     },
   };

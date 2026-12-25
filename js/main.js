@@ -334,7 +334,17 @@ async function start() {
     if (e.target.type !== "range" && e.target.type !== "number") sound.play("click", 0.5);
     showConditions(); forget(); conditions();
   });
-  document.body.classList.add("ready"); $("intro").inert = true; map.arrive(); look();
+  document.body.classList.add("ready"); look();
+  if (calm) fly(); else { map.opening(); $("fly").hidden = false; }      // the opening waits for Fly to Earth; without animations the page starts on the Earth
+  $("fly").addEventListener("click", fly);
+  addEventListener("keydown", e => { if (!document.body.classList.contains("flown") && ["Enter", "Escape", " "].includes(e.key)) { e.preventDefault(); fly(e); } });
+}
+
+async function fly(e) {                                 // e: the click or key; without one (reduced motion) there is no sound, as a browser allows sound only after a click                                    // from the solar system to the Earth: the panels take their places first, so the camera flies to the right spot
+  if (document.body.classList.contains("flown")) return;
+  document.body.classList.add("flown"); $("intro").inert = true; if (e) { sound.start(); sound.play("whoosh", 0.45, 0, 0.8); }
+  await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  await map.arrive();
 }
 
 start().catch(err => { $("intro-note").textContent = `The page could not load: ${err.message}`; $("intro").classList.add("stopped"); });
