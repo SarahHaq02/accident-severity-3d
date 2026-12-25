@@ -52,8 +52,9 @@ button:disabled { cursor: default; }
 
 /* ---------- top line ---------- */
 .nav { position: fixed; z-index: 6; inset: 0 0 auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 72px; padding: 0 28px; transition: background .3s; }
-.nav::before { content: ""; position: absolute; inset: 0 0 -40px; z-index: -1; pointer-events: none; background: linear-gradient(rgba(2, 4, 11, .62), transparent); }
-.scrolled .nav { background: rgba(2, 4, 11, .82); }
+.nav::before { content: ""; position: absolute; inset: 0 0 -40px; z-index: -1; pointer-events: none; background: linear-gradient(rgba(2, 4, 11, .62), transparent); transition: opacity .3s; }
+.lifted .nav, .scrolled .nav { background: #02040b; }      /* solid as soon as the page moves, so no text shows through the header */
+.lifted .nav::before, .scrolled .nav::before { opacity: 0; }
 .brand { display: flex; align-items: center; gap: 11px; justify-self: start; color: inherit; text-decoration: none; font-size: 17px; font-weight: 600; letter-spacing: -.015em; }
 .brand svg { width: 28px; height: 28px; stroke: var(--arc-a); stroke-width: 3; }
 .brand .b { stroke: var(--arc-b); }
