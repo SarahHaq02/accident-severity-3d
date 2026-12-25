@@ -2,7 +2,7 @@
 // It is an example of such an accident: it does not come from the models and does not show their answer.
 import { STEP, Sim, body, corners, speed } from "./physics.js";
 
-export const SIZE = { hatch: [0.86, 0.46, 0.9], sedan: [1.0, 0.44, 1], suv: [1.1, 0.56, 1.5], pickup: [1.24, 0.54, 1.4] };      // length, width, weight
+export const SIZE = { hatch: [0.91, 0.4, 0.9], sedan: [1.02, 0.42, 1], suv: [1.07, 0.42, 1.5], pickup: [1.15, 0.45, 1.4] };      // length, width (without the mirrors), weight
 const KINDS = Object.keys(SIZE), RED = "#b3202a", BLUE = "#2f6fc4", PAINT = ["#2f6fc4", "#f3f6fa", "#b3202a", "#20262e", "#c9ced6", "#1f7a5c", "#d98b1f", "#6d7885", "#8a1f3d", "#3d8fd1", "#e2d9c4"];
 export const TREE = 2.75;                                 // the tree that can fall in a storm
 export const TRACK = 2.2;                                 // the railway line crosses the road here

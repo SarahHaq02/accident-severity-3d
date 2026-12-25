@@ -15,6 +15,7 @@ export function createCrash(top, library, tree, events) {
   const actors = new THREE.Group(), train = makeTrain(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), tint = new THREE.Color();
   top.add(actors, train, tree);
   const medic = makeCar(library, "ambulance", "#ffffff"), bar = flashers(medic, "emergency"), beacon = new THREE.PointLight("#ff2a20", 0, 9, 1.4); top.add(medic, beacon);       // the light is not part of the ambulance: a changing number of lights would rebuild every material
+  const police = makeCar(library, "police", "#ffffff"), siren = flashers(police, "police"); police.visible = false; top.add(police);      // the police car follows the ambulance and stops behind it, its light bar flashing
 
   // ---------- effects ----------
   const sp = new Float32Array(SPARKS * 6), sparks = Array.from({ length: SPARKS }, () => ({ p: new THREE.Vector3(0, -9, 0), v: new THREE.Vector3(), life: 0 })); let nextSpark = 0;
@@ -106,6 +107,9 @@ export function createCrash(top, library, tree, events) {
       const inside = o => Math.abs(x + dir * o) < edge; lights(medic, Math.max(now.dark, 0.31), k < 1 && k > 0.4, inside); const beat = Math.floor(t * 6) % 4; bar.forEach((l, i) => { l.visible = (calm || (i % 2 === (beat < 2 ? 0 : 1) && beat % 2 === 0) || i % 4 === beat) && inside(l.position.x); });
       if (k === 1 && !coned) { coned = true; setCones(); }
       if (coned) cones.forEach(c => { if (c.userData.off) return; c.userData.at -= real; const g = calm ? 1 : Math.min(1, Math.max(0, -c.userData.at) / 0.35); c.visible = g > 0; c.scale.setScalar(Math.max(0.001, g)); });
+      const gap = medic.userData.long / 2 + 0.24 + police.userData.long / 2, p = calm ? 1 : Math.min(1, Math.max(0, st.medic - 0.7) / trip()), px = from + (to - dir * gap - from) * (1 - (1 - p) ** 2.2), pu = police.userData;      // the police car: 0.7 s after the ambulance, one car length behind it
+      pu.wheels.forEach(w => { w.rotation.z -= Math.abs(px - police.position.x) / pu.radius; }); police.visible = st.medic > 0.7 || calm; police.position.set(px, 0, lane); police.rotation.y = medic.rotation.y;
+      lights(police, Math.max(now.dark, 0.31), p < 1 && p > 0.4, o => Math.abs(px + dir * o) < edge); siren.forEach((l, i) => { l.visible = (calm || (i < 2 ? (beat + i) % 2 === 0 : (beat + i) % 4 < 2)) && Math.abs(px + dir * l.position.x) < edge; });
       beacon.color.set(beat < 2 ? "#ff2418" : "#2d66ff"); beacon.distance = 9; beacon.intensity = calm ? 4 : (beat % 2 ? 3 : 14) * (0.3 + 0.7 * now.dark);
     }
   }
@@ -125,7 +129,7 @@ export function createCrash(top, library, tree, events) {
 
   function clear() {
     actors.clear(); cars = []; sim = show = null; Object.assign(st, { mode: "off", left: 0, slow: 1, want: street ? 1 : 0.62, age: -1, medic: -1, hit: null, seen: 0, fell: false, horn: false, smoke: 0, lead: 0, hold: 0 }); coned = false; cones.forEach(c => { c.visible = false; });
-    medic.visible = train.visible = false; medic.position.x = -5.3; beacon.intensity = boom.intensity = flash.material.opacity = 0; tree.rotation.x = 0; marks.count = nextMark = 0;
+    medic.visible = train.visible = police.visible = false; medic.position.x = police.position.x = -5.3; beacon.intensity = boom.intensity = flash.material.opacity = 0; tree.rotation.x = 0; marks.count = nextMark = 0;
     sparks.forEach(s => { s.life = 0.001; }); bit.forEach(b => { b.p.y = -9; b.on = false; }); [...smoke, ...dust].forEach(s => { s.material.opacity = 0; s.userData.life = 0; }); effects(0, 0.01, 0);
   }
   // finding a good accident takes up to 90 tries of the physics, too long for one frame. A helper thread (planner.js) searches as soon as the road and the weather are known,
@@ -154,7 +158,8 @@ export function createCrash(top, library, tree, events) {
     clears: lane => st.mode !== "off" && lane > show.zone[0] - 0.05 && lane < show.zone[1] + 0.05,            // traffic leaves these lanes
     get train() { return !!train.visible; },
     wreck: () => show && [show.lo, show.hi],             // the stretch of road the crash takes up
-    medic: () => show?.help && { lane: show.help.lane, x: show.help.to, from: show.help.from, long: medic.userData.long, ready: st.medic >= trip() || (calm && st.medic >= 0) },      // where the ambulance stops, and whether it is there yet
+    medic: () => { const h = show?.help; if (!h) return null; const tail = medic.userData.long / 2 + 0.24 + police.userData.long;      // where the ambulance stops (the police car behind it counts too: queued cars stop behind both), and whether it is there yet
+      return { lane: h.lane, x: h.to - h.dir * (tail - medic.userData.long / 2) / 2, from: h.from, long: medic.userData.long / 2 + tail, ready: st.medic >= trip() || (calm && st.medic >= 0) }; },
     trip, street(on, far) { street = on; edge = on ? far : EDGE; st.want = on ? 1 : 0.62; },
     watch() {                                              // what someone at the roadside looks at: the cars on their way to the crash, then the wreck
       if (!show) return null;
@@ -186,7 +191,7 @@ export function createCrash(top, library, tree, events) {
     },
     normal() { st.want = 1; }, help() { st.medic = 0; }, ahead, bend: pause => bend(library, Object.keys(SIZE), pause),
     rehearse() {                                           // everything visible once, while the page loads
-      now = { weather: "clear", dark: 0.5 }; Object.keys(SIZE).forEach((k, i) => { const { car } = spawn(k, "#2f6fc4"); car.position.set(i * 1.3 - 2, 0, 0.4); car.userData.damaged.forEach(m => m.morphTargetInfluences.fill(0.5)); }); cones.forEach((c, i) => { c.visible = true; c.position.set(i * 0.3, 0, 0.8); }); medic.visible = train.visible = true; train.position.set(2.2, 0, 0); burst(0, 0, 2, ["#ffffff"]); mark(0, 0, 1, 0); puffAt(0, 0, 1, 0, 0); effects(0, 0.02, 0);
+      now = { weather: "clear", dark: 0.5 }; Object.keys(SIZE).forEach((k, i) => { const { car } = spawn(k, "#2f6fc4"); car.position.set(i * 1.3 - 2, 0, 0.4); car.userData.damaged.forEach(m => m.morphTargetInfluences.fill(0.5)); }); cones.forEach((c, i) => { c.visible = true; c.position.set(i * 0.3, 0, 0.8); }); medic.visible = train.visible = police.visible = true; police.position.set(-3.4, 0, 0.8); siren.forEach(l => { l.visible = true; }); train.position.set(2.2, 0, 0); burst(0, 0, 2, ["#ffffff"]); mark(0, 0, 1, 0); puffAt(0, 0, 1, 0, 0); effects(0, 0.02, 0);
     },
   };
 }

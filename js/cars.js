@@ -1,10 +1,12 @@
 // Real vehicle models with shiny paint, turning wheels and working lights. Every car drives towards +x.
+// The models (src/make_vehicles.py): "Generic passenger car pack" and "Generic civil service vehicles pack" by Comrade1280, CC BY 4.0.
 import * as THREE from "three";
 import { TessellateModifier } from "three/addons/modifiers/TessellateModifier.js";
 import { core, cut, flare, pool, underCar } from "./assets.js";
 
 // where the lamps are on each model: [headlight height, tail light height, distance from the middle]
-const LAMPS = { hatch: [0.18, 0.235, 0.165], suv: [0.26, 0.27, 0.2], pickup: [0.235, 0.25, 0.205], sedan: [0.17, 0.215, 0.165], ambulance: [0.25, 0.17, 0.22] };
+const LAMPS = { hatch: [0.159, 0.194, 0.13], sedan: [0.153, 0.161, 0.156], suv: [0.154, 0.197, 0.163], pickup: [0.169, 0.233, 0.165], compact: [0.16, 0.172, 0.128], taxi: [0.121, 0.156, 0.144], police: [0.124, 0.16, 0.148], ambulance: [0.174, 0.2, 0.154] };
+const LIVERY = new Set(["taxi", "police", "ambulance"]);      // these keep the colours of their own paint
 const spark = (color, power) => new THREE.SpriteMaterial({ map: flare, color: new THREE.Color(color).multiplyScalar(power), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
 const HEAD = spark("#fff1d0", 3.4), TAIL = spark("#ff1c14", 2), BRAKE = spark("#ff1c14", 7), AMBER = spark("#ff8a12", 4.5), RED = spark("#ff1712", 6), BLUE = spark("#2a62ff", 7);
 const flat = (map, color, blending) => new THREE.MeshBasicMaterial({ map, color, transparent: true, depthWrite: false, blending, polygonOffset: true, polygonOffsetFactor: -2 });
@@ -19,7 +21,11 @@ const CONE = new THREE.CylinderGeometry(0.28, 0.03, 1.7, 24, 1, true).rotateZ(-M
 const paints = new Map();
 function paint(source, tint) {
   const key = source.name + tint;
-  if (!paints.has(key)) paints.set(key, cut(new THREE.MeshPhysicalMaterial({ map: source.map, color: tint, metalness: 0.25, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.25 })));
+  if (!paints.has(key)) {
+    const m = cut(new THREE.MeshPhysicalMaterial({ map: source.map, color: tint, metalness: 0.25, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.25 })), clip = m.onBeforeCompile;
+    m.onBeforeCompile = (s, r) => { clip(s, r); s.fragmentShader = s.fragmentShader.replace("#include <map_fragment>", "vec4 sampledDiffuseColor = texture2D(map, vMapUv); diffuseColor.rgb = sampledDiffuseColor.rgb * mix(vec3(1.), diffuse, sampledDiffuseColor.a);"); };      // the alpha of the texture marks the paint: trim, grille and lamps keep their colour
+    m.customProgramCacheKey = () => "cut-paint"; paints.set(key, m);
+  }
   return paints.get(key);
 }
 const plain = new Map();
@@ -33,14 +39,15 @@ function other(source) {
 
 export function makeCar(library, type, tint, { crumples = false } = {}) {
   const g = new THREE.Group(), shell = new THREE.Group(), src = library[type], [headY, tailY, side] = LAMPS[type], wheels = [], damaged = [], shape = src.children.find(c => c.name.endsWith("_body")); shape.geometry.computeBoundingBox();
-  g.add(shell);
-  let body;
+  g.add(shell); if (LIVERY.has(type)) tint = "#ffffff";
+  let body, bar = null;
   for (const part of src.children) {
     const isBody = part.name.endsWith("_body"), isWheel = /wheel[FR]$/.test(part.name);
     const m = new THREE.Mesh(crumples && !isWheel ? crumple(part, shape.geometry.boundingBox, isBody) : part.geometry, isBody ? paint(part.material, tint) : other(part.material));
     m.position.copy(part.position); m.castShadow = !part.name.endsWith("Windows"); m.receiveShadow = isBody;
     if (isWheel) { wheels.push(m); g.add(m); } else shell.add(m);
     if (isBody) body = m; if (crumples && !isWheel) damaged.push(m);
+    if (part.name.endsWith("_bar")) { part.geometry.computeBoundingBox(); bar = part.geometry.boundingBox; }      // the light bar on the roof of the police car
   }
   const b = shape.geometry.boundingBox, long = b.max.x - b.min.x, wide = b.max.z - b.min.z;
   const lamp = (m, x, y, z, s) => { const p = new THREE.Sprite(m); p.position.set(x, y, z); p.scale.setScalar(s); shell.add(p); return p; };
@@ -49,7 +56,7 @@ export function makeCar(library, type, tint, { crumples = false } = {}) {
   const shade = new THREE.Mesh(PLATE, SHADE); shade.scale.set(long * 1.36, 1, wide * 1.62); shade.position.y = 0.03;
   const glow = new THREE.Mesh(PLATE, POOL); glow.scale.set(2.1, 1, 1.15); glow.position.set(b.max.x + 1.02, 0.036, 0);
   g.add(shade, glow);
-  g.userData = { type, long, wide, tall: b.max.y, wheels, heads, tails, beams, glow, shade, shell, body, damaged, box: b, radius: wheels[0].position.y, dir: 1, v: 0 };
+  g.userData = { type, long, wide, tall: b.max.y, wheels, heads, tails, beams, glow, shade, shell, body, damaged, box: b, bar, radius: wheels[0].position.y, dir: 1, v: 0 };
   return g;
 }
 
@@ -67,7 +74,8 @@ export function flashers(car, kind) {                    // hazard lamps on a cr
   const u = car.userData, out = [], b = u.box;
   const add = (m, x, y, z, s) => { const p = new THREE.Sprite(m); p.position.set(x, y, z); p.scale.setScalar(s); u.shell.add(p); out.push(p); };
   if (kind === "hazard") for (const x of [b.max.x - 0.05, b.min.x + 0.01]) for (const z of [-u.wide * 0.4, u.wide * 0.4]) add(AMBER, x, x > 0 ? LAMPS[u.type][0] : LAMPS[u.type][1], z, 0.3);
-  else { for (const z of [-0.2, 0.2]) for (const x of [0.3, -0.76]) add((z > 0) === (x > 0) ? RED : BLUE, x, 0.605, z * 1.2, 0.5); }
+  else if (kind === "police" && u.bar) { const x = (u.bar.min.x + u.bar.max.x) / 2, y = u.bar.max.y + 0.004; for (const z of [-0.075, 0.075, -0.035, 0.035]) add(z < 0 ? RED : BLUE, x, y, z, 0.34); }
+  else for (const [x, y, z] of [[0.15, 0.455, 0.19], [-0.6, 0.43, 0.17]]) for (const s of [-1, 1]) add((s > 0) === (x > 0) ? RED : BLUE, x, y, z * s, 0.45);      // the corners of the ambulance's box
   return out;
 }
 
